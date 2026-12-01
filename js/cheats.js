@@ -137,9 +137,9 @@ const Cheat = {
   // ---- 神匠
   enhOf(id) { const e = Game.S.cheat.enh; return (e && e[id]) || 0; },
   enhMax() { return this.is('godsmith') ? (this.eff('enhMax') || 0) : 0; },
-  eqVal(id, key) { // 基本性能 × きょうか倍率（基本性能だけに かける・切りすて）
-    if (!id) return 0; const base = DATA.items[id][key] || 0; return Math.floor(base * (1 + this.enhOf(id) * DATA.enh.mulPer));
-  },
+  // 基本性能 × きょうか倍率（基本性能だけに かける・切りすて）。enh>=1 かつ base>0 なら 1段階ごとに 最低+1 は 必ず あがる
+  eqMul(base, n) { return n <= 0 || base <= 0 ? base : Math.max(base + n, Math.floor(base * (1 + n * DATA.enh.mulPer))); },
+  eqVal(id, key) { if (!id) return 0; return this.eqMul(DATA.items[id][key] || 0, this.enhOf(id)); },
   itemName(id) { const n = this.enhOf(id); return DATA.items[id].name + (n ? '+' + n : ''); },
   mat(k) { return this.st().mats[k] || 0; },
   addMat(k, n = 1) { const m = this.st().mats; m[k] = Math.min(999, (m[k] || 0) + n); },

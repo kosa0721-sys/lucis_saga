@@ -600,7 +600,7 @@ const BlessMenu = {
         if (id) {
           const key = slots[cur] === 'weapon' ? 'atk' : 'def', n = Cheat.enhOf(id), mx = Cheat.enhMax();
           if (n >= mx) drawText(`+${n}（じょうげん）`, 8, 90);
-          else { const c = Cheat.enhCost(id), nx = Math.floor((DATA.items[id][key]) * (1 + (n + 1) * DATA.enh.mulPer));
+          else { const c = Cheat.enhCost(id), nx = Cheat.eqMul(DATA.items[id][key], n + 1);
             drawText(`+${n}→+${n + 1}  ${key === 'atk' ? 'こうげき' : 'ぼうぎょ'} ${Cheat.eqVal(id, key)}→${nx}`, 8, 90);
             drawText(`ひつよう：てっこうせき${c.ore}${c.mon ? ' そざい' + c.mon : ''} ${c.gold}G`, 8, 102, 2); }
           drawText('せいこうりつ 100%', 8, 114, 2);
