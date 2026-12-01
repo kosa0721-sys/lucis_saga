@@ -1,0 +1,240 @@
+// ===== せんとう（ドラクエ風コマンドバトル・1たい1） =====
+'use strict';
+const Battle = {
+  B: null,
+  CMDS: ['たたかう', 'じゅもん', 'ぼうぎょ', 'どうぐ', 'にげる'],
+  async start(id) {
+    const m = DATA.monsters[id];
+    const prevMode = Game.mode;
+    Audio8.play(null); Audio8.sfx('encounter');
+    await fadeOut();
+    this.B = { id, m, hp: m.hp, log: [], typing: null, eshake: 0, sink: 0, guard: false, shake: 0, spr: SPR['mon_' + m.spr], over: false };
+    Game.mode = 'battle';
+    Audio8.play(m.boss ? 'boss' : 'battle');
+    await fadeIn();
+    let result;
+    try { result = await this.loop(); } catch (e) { console.error(e); result = 'run'; }
+    UI.stack = [];
+    if (result === 'lose') { await this.defeat(); return 'lose'; }
+    await fadeOut();
+    Game.mode = prevMode === 'battle' ? 'field' : prevMode; this.B = null; Game.noEnc = 4;
+    Audio8.play(Game.map.bgm);
+    await fadeIn();
+    return result;
+  },
+  async log(text, waitF = 22) {
+    const B = this.B;
+    for (const line of wrapText(fmt(text), 144)) {
+      B.log.push(line); if (B.log.length > 3) B.log.shift();
+      B.typing = { n: 0, len: [...line].length };
+      while (B.typing.n < B.typing.len) { B.typing.n += TURBO ? 99 : 2; if (Input.take() === 'A') B.typing.n = B.typing.len; await wait(1); }
+      B.typing = null;
+    }
+    for (let i = 0; i < waitF && !TURBO; i++) { if (Input.take() === 'A') break; await wait(1); }
+  },
+  clearLog() { this.B.log = []; },
+  async command() {
+    const B = this.B;
+    for (;;) {
+      this.clearLog();
+      // 160x144: コマンド 5つ（左 72px・8px間隔）／ 敵の名前（右 88px・全角9文字まで 1行）
+      const nameP = panel(() => { drawWin(72, 96, 88, 48); const nm = [...B.m.name]; drawText(nm.slice(0, 9).join(''), 78, 104); if (nm.length > 9) drawText(nm.slice(9).join(''), 78, 116); drawText('HP ' + (B.hp > B.m.hp / 2 ? 'げんき' : B.hp > B.m.hp / 5 ? 'よわっている' : 'ひんし'), 78, 130, 2); });
+      const c = await menu({ items: Battle.CMDS, x: 0, y: 96, w: 72, h: 48, cols: 1, rowH: 8, padTop: 4, sel: B.lastCmd || 0, cancel: false });
+      UI.remove(nameP);
+      B.lastCmd = c;
+      if (c === 0) return { type: 'attack' };
+      if (c === 2) return { type: 'defend' };
+      if (c === 4) return { type: 'run' };
+      if (c === 1) {
+        const list = P.spells().filter(k => DATA.spells[k].battle);
+        if (!list.length) { await this.log('まだ じゅもんを おぼえていない。', 30); continue; }
+        const i = await menu({ items: list.map(k => ({ label: DATA.spells[k].name, right: 'MP' + DATA.spells[k].mp, disabled: Game.S.mp < DATA.spells[k].mp })), x: 72, y: 84, w: 88, rowH: 10, allowDisabled: true });
+        if (i < 0) continue;
+        if (Game.S.mp < DATA.spells[list[i]].mp) { await this.log('MPが たりない！', 30); continue; }
+        return { type: 'spell', id: list[i] };
+      }
+      if (c === 3) {
+        const list = invItems(it => it.kind === 'use' || it.kind === 'key');
+        if (!list.length) { await this.log('なにも もっていない。', 30); continue; }
+        const i = await menu({ items: list.map(o => itemLabel(o.e)), x: 48, y: 84, w: 112, rowH: 10, maxRows: 5 });
+        if (i < 0) continue;
+        const it = DATA.items[list[i].e.id];
+        if (it.kind !== 'use' || it.battle === false) { await this.log('それは いま つかえない。', 30); continue; }
+        return { type: 'item', id: list[i].e.id };
+      }
+    }
+  },
+  dmgPhys(atk, def) {
+    let d = Math.floor((atk - def / 2) * (0.45 + rnd() * 0.25));
+    if (d < 1) d = rnd() < 0.5 ? 1 : 0;
+    return d;
+  },
+  async hitEnemy(d) {
+    const B = this.B; B.hp = Math.max(0, B.hp - d); Audio8.sfx('hit'); B.eshake = 12; await wait(14);
+  },
+  async hurtPlayer(d) {
+    const S = Game.S; S.hp = Math.max(0, S.hp - d); Audio8.sfx('hurt'); this.B.shake = 12; await wait(14);
+  },
+  async playerAct(cmd) {
+    const B = this.B, S = Game.S;
+    if (cmd.type === 'attack') {
+      await this.log(`{name}の こうげき！`, 6);
+      if (rnd() < 1 / 32) { await this.log(`${B.m.name}は ひらりと みをかわした！`); return; }
+      let d;
+      if (rnd() < P.critRate()) { Audio8.sfx('crit'); await this.log('かいしんの いちげき！', 6); d = Math.floor(P.atk() * (0.55 + rnd() * 0.2)); }
+      else d = this.dmgPhys(P.atk(), B.m.def * (B.guard ? 2 : 1));
+      if (d <= 0) { await this.log(`ミス！ ${B.m.name}に ダメージを あたえられない！`); return; }
+      await this.hitEnemy(d);
+      await this.log(`${B.m.name}に ${d}ポイントの ダメージ！`);
+    } else if (cmd.type === 'spell') {
+      const sp = DATA.spells[cmd.id]; S.mp -= sp.mp;
+      Audio8.sfx('magic');
+      await this.log(`{name}は ${sp.name}を となえた！`, 10);
+      if (sp.type === 'heal') { const v = Math.floor(rint(...sp.power) * P.spellMul()), b = S.hp; S.hp = Math.min(P.maxhp(), S.hp + v); Audio8.sfx('heal'); await this.log(`HPが ${S.hp - b} かいふくした！`); }
+      else if (sp.type === 'attack') {
+        const mul = (B.m.weak && B.m.weak[sp.elem]) || 1;
+        const d = Math.max(1, Math.floor(rint(...sp.power) * mul * P.spellMul()));
+        await this.hitEnemy(d);
+        if (mul > 1) await this.log('こうかは ばつぐんだ！', 6);
+        if (mul < 1) await this.log('あまり きいていない……', 6);
+        await this.log(`${B.m.name}に ${d}ポイントの ダメージ！`);
+      }
+    } else if (cmd.type === 'item') {
+      const r = await useItem(cmd.id, true);
+      for (const m of r.msgs) await this.log(m, 10);
+    }
+  },
+  async enemyAct() {
+    const B = this.B, S = Game.S, m = B.m; B.guard = false;
+    const act = pickW(m.actions.map(a => [a, a.w]));
+    const half = d => (B.defend && d > 0 ? Math.max(1, Math.floor(d / 2)) : d); // ぼうぎょ中は 半分
+    const attack = async () => {
+      if (rnd() < P.evadeRate()) { await this.log(`{name}は ひらりと みをかわした！`); return; }
+      const d = half(this.dmgPhys(m.atk, P.def()));
+      if (d <= 0) { await this.log('ミス！ ダメージを うけない！'); return; }
+      await this.hurtPlayer(d); await this.log(`{name}は ${d}ポイントの ダメージを うけた！`);
+    };
+    if (act.type === 'attack') { await this.log(`${m.name}の こうげき！`, 6); await attack(); }
+    else if (act.type === 'attack2') { await this.log(`${m.name}は ${act.msg}`, 6); await attack(); if (S.hp > 0) await attack(); }
+    else if (act.type === 'spell') { Audio8.sfx('magic'); await this.log(`${m.name}は ${act.name}を となえた！`, 10); const d = half(rint(...act.power)); await this.hurtPlayer(d); await this.log(`{name}は ${d}ポイントの ダメージを うけた！`); }
+    else if (act.type === 'breath') { await this.log(`${m.name}は ${act.name}を はいた！`, 10); const d = half(rint(...act.power)); await this.hurtPlayer(d); await this.log(`{name}は ${d}ポイントの ダメージを うけた！`); }
+    else if (act.type === 'poison') {
+      await this.log(`${m.name}は ${act.msg}`, 8);
+      if (P.acc() === 'poisonguard') await this.log('どくよけのおまもりが {name}を まもった！');
+      else if (S.poison) await attack();
+      else { S.poison = true; Audio8.sfx('poison'); await this.log('{name}は どくに おかされた！'); }
+    } else if (act.type === 'guard') { B.guard = true; await this.log(`${m.name}は ${act.msg}`); }
+  },
+  async loop() {
+    const B = this.B, S = Game.S, m = B.m;
+    await this.log(`${m.name}が あらわれた！`, 30);
+    if (!m.boss && rnd() < 0.08) { await this.log(`${m.name}は まだ こちらに きづいていない！`, 20); B.surprise = true; }
+    for (;;) {
+      const cmd = await this.command();
+      this.clearLog();
+      if (cmd.type === 'run') {
+        await this.log('{name}は にげだした！', 8);
+        const chance = m.boss ? 0 : Math.min(0.95, 0.35 + (P.agi() - m.agi) * 0.04 + (P.acc() === 'speed' ? 0.25 : 0) + (B.surprise ? 1 : 0));
+        if (rnd() < chance) { Audio8.sfx('run'); await wait(10); return 'run'; }
+        await this.log(m.boss ? 'しかし まわりこまれてしまった！' : 'しかし にげられなかった！', 10);
+        await this.enemyAct(); if (S.hp <= 0) return 'lose';
+      } else if (cmd.type === 'defend') {
+        // ぼうぎょ: すばやさに 関係なく すぐ 身がまえる → この ターンの 敵の ダメージ 半分
+        B.defend = true; B.surprise = false;
+        await this.log('{name}は みを まもっている！', 10);
+        await this.enemyAct(); if (S.hp <= 0) return 'lose';
+      } else {
+        const pFirst = B.surprise || P.agi() * (0.6 + rnd() * 0.4) >= m.agi * (0.6 + rnd() * 0.4);
+        B.surprise = false;
+        if (pFirst) {
+          await this.playerAct(cmd); if (B.hp <= 0) return this.win();
+          await this.enemyAct(); if (S.hp <= 0) return 'lose';
+        } else {
+          await this.enemyAct(); if (S.hp <= 0) return 'lose';
+          await this.playerAct(cmd); if (B.hp <= 0) return this.win();
+        }
+      }
+      // ターンの終わり
+      B.defend = false;
+      if (S.poison && S.hp > 0) { const d = rint(1, 3); S.hp = Math.max(1, S.hp - d); Audio8.sfx('poison'); await this.log(`どくで {name}は ${d}ポイントの ダメージ！`, 10); }
+      if (P.acc() === 'regen' && S.hp > 0 && S.hp < P.maxhp()) { S.hp = Math.min(P.maxhp(), S.hp + 2); }
+    }
+  },
+  async win() {
+    const B = this.B, S = Game.S, m = B.m;
+    Audio8.play(null);
+    for (let i = 0; i < 16; i++) { B.sink = i / 16; await wait(2); }
+    B.sink = 1; B.over = true; S.kills++;
+    Audio8.sfx('win');
+    await this.log(`${m.name}を たおした！`, 20);
+    if (m.exp) { S.exp += m.exp; await this.log(`けいけんち ${m.exp}ポイントを かくとく！`, 16); }
+    let gold = m.gold; if (P.acc() === 'luck') gold = Math.ceil(gold * 1.25);
+    if (gold) { G.addGold(gold); await this.log(`${gold}ゴールドを てにいれた！`, 16); }
+    if (m.drop) {
+      const rate = Math.min(1, m.drop.rate * (P.acc() === 'luck' ? 2 : 1) * P.dropMul());
+      if (rnd() < rate) {
+        const it = DATA.items[m.drop.item];
+        await this.log(`${m.name}は ${it.name}を おとしていった！`, 10);
+        if (Bag.add(m.drop.item)) { Audio8.sfx('item'); await this.log(`{name}は ${it.name}を てにいれた！`, 16); if (it.kind === 'acc') await this.log('（そうび → どうぐ で そうびできる）', 16); }
+        else await this.log('しかし もちものが いっぱいだ……', 16);
+      }
+    }
+    await this.levelUp();
+    await this.waitA();
+    return 'win';
+  },
+  async levelUp() {
+    const S = Game.S, L = DATA.levels;
+    while (S.lv < P.maxLv() && L[S.lv + 1] && S.exp >= L[S.lv + 1].exp) {
+      const a = L[S.lv], b = L[S.lv + 1]; S.lv++;
+      Audio8.sfx('level');
+      await this.log(`{name}は レベル${S.lv}に あがった！`, 40);
+      const st = [['ちから', 'str'], ['みのまもり', 'vit'], ['すばやさ', 'agi'], ['まりょく', 'mag'], ['こううん', 'luk'], ['さいだいHP', 'hp'], ['さいだいMP', 'mp']];
+      for (const [nm, k] of st) if (b[k] > a[k]) await this.log(`${nm}が ${b[k] - a[k]} あがった！`, 10);
+      S.hp += b.hp - a.hp; S.mp += b.mp - a.mp;
+      for (const k in DATA.spells) if (DATA.spells[k].lv === S.lv) { Audio8.sfx('magic'); await this.log(`${DATA.spells[k].name}の じゅもんを おぼえた！`, 30); }
+    }
+  },
+  async waitA() { if (TURBO) return; for (let i = 0; i < 240; i++) { const b = Input.take(); if (b === 'A' || b === 'B') break; await wait(1); } },
+  async defeat() {
+    const S = Game.S;
+    Audio8.play(null); Audio8.sfx('die');
+    await this.log('{name}は ちからつきた……', 60);
+    await fadeOut(); await wait(30);
+    UI.stack = [];
+    Game.mode = 'field'; this.B = null;
+    S.hp = P.maxhp(); S.mp = P.maxmp(); S.poison = false; S.gold = Math.floor(S.gold / 2);
+    loadMap('town', 4, 11, 'up'); saveGame(true);
+    await fadeIn();
+    await say(['……きがつくと やどやに いた。']);
+    await say(['「おきゃくさん だいじょうぶ？', 'むらの ひとが あなたを', 'はこんできたんですよ。」']);
+    await say(['（もっていた ゴールドが', 'はんぶんに なってしまった……）']);
+  },
+  draw() {
+    const B = this.B, S = Game.S;
+    const sx = B.shake > 0 ? ((B.shake & 4) ? 2 : -2) : 0; if (B.shake > 0) B.shake--;
+    ctx.save(); ctx.translate(sx, 0);
+    fillScreen(0);
+    // 背景
+    const cave = Game.map && Game.map.dark;
+    ctx.fillStyle = PAL[1];
+    for (let x = 0; x < W; x += 8) for (let y = 70; y < 96; y += 6) ctx.fillRect(x + (Math.floor(y / 6) % 2) * 4, y, cave ? 3 : 2, 1); // 整数座標（にじみ防止）
+    ctx.fillRect(0, 68, W, 1);
+    // 敵
+    const spr = B.spr;
+    if (spr && B.sink < 1) {
+      const x = Math.round(80 - spr.width / 2) + (B.eshake > 0 ? ((B.eshake & 4) ? 2 : -2) : 0), base = 94, h = Math.round(spr.height * (1 - B.sink));
+      const y = base - spr.height;
+      if (h > 0) ctx.drawImage(spr, 0, 0, spr.width, h, x, y + (spr.height - h), spr.width, h);
+    }
+    if (B.eshake > 0) B.eshake--;
+    // ステータス
+    drawWin(0, 0, W, 28);
+    drawText(S.name, 7, 6); drawText('Lv' + S.lv, 56, 6); if (S.poison) drawText('どく', 120, 6, 2);
+    drawText('HP ' + S.hp + '/' + P.maxhp(), 7, 16, S.hp <= P.maxhp() / 4 ? 2 : 3); drawText('MP ' + S.mp + '/' + P.maxmp(), 84, 16);
+    // メッセージ
+    drawWin(0, 96, W, 48);
+    B.log.forEach((ln, i) => { let s = ln; if (B.typing && i === B.log.length - 1) s = [...ln].slice(0, B.typing.n).join(''); drawText(s, 8, 104 + i * 12); });
+    ctx.restore();
+  },
+};

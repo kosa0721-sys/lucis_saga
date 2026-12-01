@@ -1,0 +1,19 @@
+{
+  "id": "/lucis_saga/?app=lucis-saga",
+  "name": "LUCIS SAGA",
+  "short_name": "LUCIS SAGA",
+  "description": "LUCIS SAGA（ルーチスサーガ）～三つの神の恩恵～ ゲームボーイ風RPG",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#c9c6bd",
+  "theme_color": "#c9c6bd",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+    {"src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

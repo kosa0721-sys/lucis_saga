@@ -1,0 +1,453 @@
+// ===== LUCIS SAGA（ルーチスサーガ） : ゲームデータ（ドットクエストを土台に拡張） =====
+// マップ・モンスター・アイテム・じゅもん・会話・イベントはすべてここ。
+// 長編化するときは、このファイルに追加していくだけで広げられる作り。
+'use strict';
+const DATA = {};
+
+DATA.title = { main: 'LUCIS SAGA', sub: '～三つの神の恩恵～', version: '0.1' };
+
+// ---------- 女神の恩恵（チート能力） ----------
+// 段階1では「えらぶ・きろくする・つよさで みられる」まで。効果の計算は 段階2以降で つなぐ。
+// stage: 1, 10, 20, 30, 40, 50, 60（Game.S.cheat.stage）
+DATA.cheats = {
+  growth:   { id: 'growth',   name: '超成長', kana: 'ちょうせいちょう', alias: 'グロウス',
+              lines: ['けいけんち 3ばい', 'つよい からだで おしきる'] },
+  predator: { id: 'predator', name: '捕食者', kana: 'ほしょくしゃ',     alias: 'プレデター',
+              lines: ['まものの わざを おぼえる', 'わざと たいせいで たたかう'] },
+  smith:    { id: 'smith',    name: '神匠',   kana: 'しんしょう',       alias: 'ゴッドスミス',
+              lines: ['そうびを +10まで きょうか', 'さいきょうの ぶぐで たたかう'] },
+};
+DATA.cheatOrder = ['growth', 'predator', 'smith'];
+DATA.cheatStages = [1, 10, 20, 30, 40, 50, 60];
+
+// ---------- 転生プロローグ（4場面） ----------
+// cg: js/cg.js の SPR['cg_' + cg]。img に 160x96 の画像パスを入れると 本番CGに 差し替わる。
+// bgm: null = 無音。select: 'cheat' = この場面の セリフのあと 恩恵えらび。
+DATA.introScenes = [
+  { id: 's01', cg: 'office',  img: null, bgm: null,     text: ['また、こんな じかんか……'] },
+  { id: 's02', cg: 'truck',   img: null, bgm: null,     sfx: 'crit', text: ['まぶしい ひかりが、', 'しかいを おおった。'] },
+  { id: 's03', cg: 'goddess', img: null, bgm: 'shrine', text: ['あらたな じんせいに、', 'ひとつだけ ちからを', 'さずけましょう。'], select: 'cheat',
+    after: ['「{cheat}の ちからを', 'あなたに さずけます。', 'よき じんせいを……」'] },
+  { id: 's04', cg: 'rebirth', img: null, bgm: 'town',   text: ['……これが、', 'おれの からだ なのか？'] },
+];
+
+// ---------- レベル・成長 ----------
+// exp: そのレベルに必要な累計経験値 / hp,mp,str,vit,agi,mag,luk: そのレベルでの基本値
+// Lv1〜99 は ドットクエストと 同じ式（序盤の手ざわりは そのまま）。Lv100〜150 は 能力の伸びを 約50%に しぼる。
+// 上限: ふつう 99 / 超成長 段階60 で 150（P.maxLv()）
+DATA.maxLevel = 150; DATA.normalMaxLevel = 99; DATA.taperFrom = 99; DATA.taperRate = 0.5;
+DATA.levelStat = (lv) => {
+  const n = lv - 1;
+  return {
+    hp: 20 + n * 7 + Math.floor(n * n * 0.15),
+    mp: 4 + n * 3,
+    str: 6 + Math.floor(n * 2.6),
+    vit: 4 + Math.floor(n * 2.1),
+    agi: 5 + Math.floor(n * 2.0),
+    mag: 3 + Math.floor(n * 1.8),
+    luk: 3 + Math.floor(n * 1.2),
+  };
+};
+DATA.levels = (() => {
+  const L = [null], T = DATA.taperFrom, base = DATA.levelStat(T);
+  for (let lv = 1; lv <= DATA.maxLevel; lv++) {
+    const n = lv - 1, raw = DATA.levelStat(lv), row = { exp: lv === 1 ? 0 : Math.round(5 * n * n + 4 * n - 1 + n * n * n * 0.5) };
+    for (const k in raw) row[k] = lv <= T ? raw[k] : base[k] + Math.floor((raw[k] - base[k]) * DATA.taperRate);
+    L.push(row);
+  }
+  return L;
+})();
+
+// ---------- じゅもん ----------
+// type: heal / attack / return   field: フィールドで使えるか  battle: せんとうで使えるか
+DATA.spells = {
+  heal:  { name: 'ヒール',   mp: 3, lv: 2, type: 'heal',   power: [22, 28], field: true,  battle: true,  desc: 'HPを すこし かいふく' },
+  fire:  { name: 'ファイア', mp: 3, lv: 3, type: 'attack', elem: 'fire', power: [12, 17], field: false, battle: true, desc: 'ほのおで こうげき' },
+  ret:   { name: 'リターン', mp: 5, lv: 5, type: 'return', field: true,  battle: false, desc: 'はじまりのむらへ もどる' },
+  thunder:{ name: 'サンダー', mp: 6, lv: 7, type: 'attack', elem: 'thunder', power: [30, 38], field: false, battle: true, desc: 'いかずちで こうげき' },
+  heal2: { name: 'ハイヒール', mp: 7, lv: 9, type: 'heal', power: [75, 90], field: true, battle: true, desc: 'HPを おおきく かいふく' },
+};
+
+// ---------- アイテム ----------
+// kind: use(しょうもうひん) / weapon / armor / acc(どうぐスロット) / key(だいじなもの)
+DATA.items = {
+  herb:    { name: 'やくそう',       kind: 'use', price: 8,  effect: { heal: [28, 34] }, desc: 'HPを 30ほど かいふく' },
+  antidote:{ name: 'どくけしそう',   kind: 'use', price: 10, effect: { cure: 'poison' }, desc: 'どくを なおす' },
+  ether:   { name: 'まほうのみず',   kind: 'use', price: 30, effect: { mp: [14, 18] }, desc: 'MPを 15ほど かいふく' },
+  wing:    { name: 'もどりのはね',   kind: 'use', price: 20, effect: { ret: true }, field: true, battle: false, desc: 'はじまりのむらへ もどる' },
+  // ぶき
+  club:    { name: 'こんぼう',       kind: 'weapon', price: 10,  atk: 2,  desc: 'こうげき+2' },
+  bronze:  { name: 'どうのつるぎ',   kind: 'weapon', price: 100, atk: 7,  desc: 'こうげき+7' },
+  steel:   { name: 'はがねのけん',   kind: 'weapon', price: 380, atk: 14, desc: 'こうげき+14' },
+  // ぼうぐ
+  cloth:   { name: 'ぬののふく',     kind: 'armor', price: 10,  def: 2,  desc: 'ぼうぎょ+2' },
+  leather: { name: 'かわのよろい',   kind: 'armor', price: 70,  def: 6,  desc: 'ぼうぎょ+6' },
+  chain:   { name: 'くさりかたびら', kind: 'armor', price: 300, def: 11, desc: 'ぼうぎょ+11' },
+  iron:    { name: 'てつのよろい',   kind: 'armor', price: 480, def: 16, desc: 'ぼうぎょ+16' },
+  // どうぐ（そうびできる アクセサリー：1つだけ）
+  lifering:{ name: 'いのちのゆびわ', kind: 'acc', price: 400, acc: 'regen', desc: 'あるくと HPが かいふく' },
+  boots:   { name: 'はやてのくつ',   kind: 'acc', price: 300, acc: 'speed', desc: 'すばやさ+10・にげやすい' },
+  amulet:  { name: 'どくよけのおまもり', kind: 'acc', price: 150, acc: 'poisonguard', desc: 'どくに ならない' },
+  coin:    { name: 'こううんのコイン', kind: 'acc', price: 360, acc: 'luck', desc: 'ドロップと ゴールドが ふえる' },
+  // だいじなもの
+  torch:   { name: 'たいまつ',       kind: 'key', price: 0, desc: 'くらやみを てらす' },
+  orb:     { name: 'ひかりのたま',   kind: 'key', price: 0, desc: 'むらの たから' },
+};
+DATA.accEffects = { regen: 'あるくと HPかいふく', speed: 'すばやさ+10', poisonguard: 'どくを ふせぐ', luck: 'ドロップ・ゴールドUP' };
+
+// ---------- モンスター ----------
+// actions: w=出やすさ  type: attack / spell / poison / breath / guard
+DATA.monsters = {
+  slime:  { name: 'スライム',     hp: 7,  atk: 7,  def: 2,  agi: 3,  exp: 3,  gold: 3,  spr: 'slime',
+            actions: [{ type: 'attack', w: 1 }], drop: { item: 'herb', rate: 1 / 8 } },
+  rat:    { name: 'ジャイアントラット',   hp: 10, atk: 9,  def: 3,  agi: 6,  exp: 4,  gold: 4,  spr: 'rat',
+            actions: [{ type: 'attack', w: 1 }], drop: { item: 'herb', rate: 1 / 8 } },
+  bat:    { name: 'バット',   hp: 9,  atk: 10, def: 4,  agi: 13, exp: 5,  gold: 4,  spr: 'bat',
+            actions: [{ type: 'attack', w: 1 }], drop: { item: 'boots', rate: 1 / 24 } },
+  shroom: { name: '毒キノコ',     hp: 16, atk: 12, def: 6,  agi: 4,  exp: 9,  gold: 8,  spr: 'shroom', weak: { fire: 1.5 },
+            actions: [{ type: 'attack', w: 3 }, { type: 'poison', w: 2, msg: 'どくのこなを まきちらした！' }], drop: { item: 'antidote', rate: 1 / 5 } },
+  goblin: { name: 'ゴブリン',     hp: 24, atk: 16, def: 8,  agi: 8,  exp: 14, gold: 14, spr: 'goblin',
+            actions: [{ type: 'attack', w: 1 }], drop: { item: 'coin', rate: 1 / 20 } },
+  skel:   { name: '骸骨兵', hp: 32, atk: 21, def: 14, agi: 9,  exp: 22, gold: 18, spr: 'skel', weak: { fire: 1.5 },
+            actions: [{ type: 'attack', w: 1 }], drop: { item: 'herb', rate: 1 / 5 } },
+  mage:   { name: '魔道士',     hp: 26, atk: 14, def: 10, agi: 11, exp: 25, gold: 24, spr: 'mage',
+            actions: [{ type: 'attack', w: 2 }, { type: 'spell', w: 2, name: 'ファイア', power: [10, 14] }], drop: { item: 'ether', rate: 1 / 6 } },
+  golem:  { name: 'ゴーレム', hp: 55, atk: 27, def: 22, agi: 3, exp: 40, gold: 30, spr: 'golem', weak: { fire: 0.5 },
+            actions: [{ type: 'attack', w: 3 }, { type: 'guard', w: 1, msg: 'みを かためている！' }], drop: { item: 'lifering', rate: 1 / 12 } },
+  dragon: { name: 'エピックドラゴン', hp: 170, atk: 36, def: 20, agi: 12, exp: 300, gold: 0, spr: 'dragon', boss: true,
+            actions: [{ type: 'attack', w: 4 }, { type: 'breath', w: 3, name: 'やみのほのお', power: [18, 24] }, { type: 'attack2', w: 1, msg: 'するどい ツメで 2かい こうげき！' }] },
+};
+
+// ---------- エンカウント表 ----------
+DATA.encounters = {
+  south:  { rate: 1 / 18, list: [['slime', 5], ['rat', 4], ['bat', 1]] },
+  southF: { rate: 1 / 10, list: [['rat', 2], ['bat', 3], ['shroom', 3]] },
+  north:  { rate: 1 / 14, list: [['shroom', 3], ['bat', 2], ['goblin', 4]] },
+  northF: { rate: 1 / 9,  list: [['shroom', 2], ['goblin', 5], ['bat', 1]] },
+  cave1:  { rate: 1 / 13, list: [['goblin', 3], ['skel', 3], ['mage', 2], ['bat', 1]] },
+  cave2:  { rate: 1 / 12, list: [['skel', 3], ['mage', 3], ['golem', 2]] },
+};
+
+// ---------- タイル ----------
+// pass: 歩ける / enc: エンカウント倍率
+DATA.tiles = {
+  '.': { spr: 'grass', pass: true },
+  ',': { spr: 'grass2', pass: true },
+  'F': { spr: 'forest', pass: true, forest: true },
+  '^': { spr: 'mountain', pass: false },
+  '~': { spr: 'water', pass: false },
+  '=': { spr: 'bridge', pass: true },
+  ':': { spr: 'path', pass: true },
+  'V': { spr: 'village', pass: true },
+  'C': { spr: 'caveIcon', pass: true },
+  'S': { spr: 'shrineIcon', pass: true },
+  'T': { spr: 'tree', pass: false },
+  'W': { spr: 'wall', pass: false },
+  'f': { spr: 'floor', pass: true },
+  'd': { spr: 'door', pass: true },
+  'c': { spr: 'counter', pass: false, counter: true },
+  'b': { spr: 'bed', pass: false },
+  'k': { spr: 'shelf', pass: false },
+  'w': { spr: 'well', pass: false },
+  '*': { spr: 'flower', pass: true },
+  'o': { spr: 'sign', pass: false },
+  '#': { spr: 'rock', pass: false },
+  'g': { spr: 'cfloor', pass: true },
+  '<': { spr: 'stairsUp', pass: true },
+  '>': { spr: 'stairsDown', pass: true },
+  'X': { spr: 'chest', pass: false },
+  'p': { spr: 'spring', pass: false },
+  'a': { spr: 'altar', pass: false },
+  'P': { spr: 'pedestal', pass: false },
+};
+
+// ---------- マップ ----------
+DATA.maps = {};
+DATA.maps.world = {
+  name: 'みどりのくに', bgm: 'field', fill: '^',
+  rows: [
+    '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^',
+    '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^',
+    '^^^^^^^^^^^^^^^^^^^C^^^^^^^^^^^^^^^^^^^^',
+    '^^^^^^^^^^^^^^^^^^.:.^^^^^^^^^^^^^^^^^^^',
+    '^^^^^^^^^^^^^^^FF..:..FF^^^^^^^^^^^^^^^^',
+    '^^^^^^^^^^^^FFFF...:...FFFF^^^^^^^^^^^^^',
+    '^^^^^^^^^^FFFFF....:....FFFFF^^^^^^^^^^^',
+    '^^^^^^^^FFFFFF.....:.....FFFFFF^^^^^^^^^',
+    '^^^^^^^FFFFFF..,...:......FFFFFF^^^^^^^^',
+    '^^^^^^FFFFF........:.....,..FFFFF^^^^^^^',
+    '^^^^^FFFF..........:..........FFFF^^^^^^',
+    '^^^^^FF.....,......:............FF^^^^^^',
+    '^^^^...............:...............^^^^^',
+    '^^^~~~~~~~~~~~~~~~~=~~~~~~~~~~~~~~~~~^^^',
+    '^^^~~~~~~~~~~~~~~~~=~~~~~~~~~~~~~~~~~^^^',
+    '^^^................:................^^^^',
+    '^^^................:.....FFFFFF.....^^^^',
+    '^^.......FFF.......:....FFFFFFFF.....^^^',
+    '^^......FFFFF......:...FFFF,,FFFF....^^^',
+    '^^......FFFF.......:::::::::::::::S..^^^',
+    '^^.......FF........:...FFFF,,FFFF....^^^',
+    '^^.......,.........:....FFFFFFFF.....^^^',
+    '^^.................:.....FFFFFF......^^^',
+    '^^~~~..............:................^^^^',
+    '^^~~~~.............V.......,........^^^^',
+    '^^~~~~~..........................~~~^^^^',
+    '^^~~~~~~~.....................~~~~~~^^^^',
+    '^^^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^',
+    '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^',
+    '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^',
+  ],
+  // y座標でエリアを分ける（川より北は てごわい）
+  encounter: (x, y, t) => (y <= 12 ? (t.forest ? 'northF' : 'north') : (t.forest ? 'southF' : 'south')),
+  warps: [
+    { x: 19, y: 24, to: 'town', tx: 9, ty: 16, dir: 'up' },
+    { x: 34, y: 19, to: 'shrine', tx: 4, ty: 7, dir: 'up' },
+    { x: 19, y: 2, to: 'cave1', tx: 5, ty: 18, dir: 'up', need: 'torch', needMsg: ['どうくつの なかは まっくらで', 'なにも みえない……', 'あかりが ひつようだ。'] },
+  ],
+  npcs: [],
+};
+
+DATA.maps.town = {
+  name: 'はじまりのむら', bgm: 'town', fill: 'T', safe: true,
+  rows: [
+    'TTTTTTTTTTTTTTTTTTTT',
+    'T*....WWWWWWWW....*T',
+    'T.....WffffffW..T..T',
+    'T..T..WffffffW.....T',
+    'T.....WffffffW.....T',
+    'T.....WWWdWWWW..*..T',
+    'T*...*...:.....*...T',
+    'TWWWWWW..:...WWWWWWT',
+    'TWbfbfW..:...WkkkkWT',
+    'TWffffW..:...WffffWT',
+    'TWfcccW..:...WcccfWT',
+    'TWffffW..:...WffffWT',
+    'TWWWdWW..:...WWdWWWT',
+    'T...:::::::::::::..T',
+    'T*.T.....:...o...*.T',
+    'T....w...:.........T',
+    'T..*.....:......T..T',
+    'TTTTTTTTT:TTTTTTTTTT',
+  ],
+  warps: [{ x: 9, y: 17, to: 'world', tx: 19, ty: 24, dir: 'down' }],
+  npcs: [
+    { id: 'elder', x: 9, y: 2, spr: 'elder', talk: 'elder' },
+    { id: 'inn', x: 4, y: 9, spr: 'man', talk: 'inn' },
+    { id: 'shop', x: 15, y: 9, spr: 'merchant', talk: 'shop' },
+    { id: 'woman', x: 4, y: 14, spr: 'woman', move: true, talk: 'woman' },
+    { id: 'boy', x: 16, y: 3, spr: 'boy', move: true, talk: 'boy' },
+    { id: 'guard', x: 11, y: 16, spr: 'guard', talk: 'guard' },
+    { id: 'oldman', x: 6, y: 15, spr: 'oldman', talk: 'oldman' },
+    { id: 'girl', x: 11, y: 4, spr: 'woman', move: true, talk: 'girl' },
+  ],
+  signs: [{ x: 13, y: 14, text: ['「はじまりのむら」', 'きた：くらやみのどうくつ', 'ひがし：せんにんの ほこら'] }],
+};
+
+DATA.maps.shrine = {
+  name: 'せんにんの ほこら', bgm: 'shrine', fill: 'W', safe: true,
+  rows: [
+    'WWWWWWWWWW',
+    'WffffffffW',
+    'WfaffffafW',
+    'WffffffffW',
+    'WffffffffW',
+    'WffffffffW',
+    'WffffffffW',
+    'WffffffffW',
+    'WWWWdWWWWW',
+  ],
+  warps: [{ x: 4, y: 8, to: 'world', tx: 34, ty: 19, dir: 'down' }],
+  npcs: [{ id: 'hermit', x: 4, y: 2, spr: 'hermit', talk: 'hermit' }],
+};
+
+DATA.maps.cave1 = {
+  name: 'くらやみのどうくつ B1', bgm: 'cave', fill: '#', dark: true, encounter: () => 'cave1',
+  rows: [
+    '########################',
+    '#gggg#######gggggggggg##',
+    '#gXgg#######g########g##',
+    '#gggg#ggggggggggggg#gg##',
+    '##g###g#######g###g#g###',
+    '##g###g#gggggggg#gg#gg##',
+    '##gggggg#######g#g##gg##',
+    '######g#ggggg#g#g#gggg##',
+    '#gggggg#g###g#ggg#g#####',
+    '#g#####g#gXg#####g#gg###',
+    '#g#gggggg#g#######ggg###',
+    '#g#g#####gg#gggggggg####',
+    '#ggg#ggggg###g######g###',
+    '###g#g####gggggggg#gg###',
+    '#ggg#gggg##g###g>g#g####',
+    '#g####g#gg#g###ggg#gg###',
+    '#g##ggg##gggggg###ggg###',
+    '#ggggggg#g####gggggg####',
+    '#####<##################',
+    '########################',
+  ],
+  warps: [
+    { x: 5, y: 18, to: 'world', tx: 19, ty: 2, dir: 'down' },
+    { x: 16, y: 14, to: 'cave2', tx: 2, ty: 16, dir: 'right' },
+  ],
+  chests: [
+    { x: 2, y: 2, flag: 'c1a', item: 'ether' },
+    { x: 10, y: 9, flag: 'c1b', item: 'iron' },
+  ],
+  npcs: [],
+};
+
+DATA.maps.cave2 = {
+  name: 'くらやみのどうくつ B2', bgm: 'cave', fill: '#', dark: true, encounter: () => 'cave2',
+  rows: [
+    '######################',
+    '#######gggggggg#######',
+    '#######ggggPggg#######',
+    '#######gggggggg#######',
+    '##########ggg#########',
+    '#gggggg###ggg###gggXg#',
+    '#gXggg#####g####ggggg#',
+    '#ggggg#gggggggggggggg#',
+    '###g###g#######g###g##',
+    '#ggggggg#gggggg#ggggg#',
+    '#g######g#####g#g#####',
+    '#g#ggggggg#ggg#g#gggg#',
+    '#g#g#####g#gpg#ggg##g#',
+    '#ggg#ggggg#ggg#####gg#',
+    '#####g###g#g#gg####g##',
+    '#ggggg#gggggggg#ggg#g#',
+    '#g<ggggg####g##gggggg#',
+    '######################',
+  ],
+  warps: [{ x: 2, y: 16, to: 'cave1', tx: 16, ty: 14, dir: 'left' }],
+  chests: [
+    { x: 2, y: 6, flag: 'c2a', item: 'lifering' },
+    { x: 19, y: 5, flag: 'c2b', gold: 200 },
+  ],
+  springs: [{ x: 12, y: 12 }],
+  // ボスの部屋の入り口
+  triggers: [{ x: 10, y: 4, w: 3, h: 1, event: 'boss', unless: 'bossDown' }],
+  npcs: [{ id: 'dragon', x: 10, y: 1, spr: 'dragonMap', big: true, talk: 'dragon', unless: 'bossDown' }],
+  pedestal: { x: 11, y: 2 },
+};
+
+// ---------- お店 ----------
+DATA.shops = {
+  town: { greet: 'いらっしゃい！ なんの ようだい？', items: ['herb', 'antidote', 'ether', 'wing', 'bronze', 'steel', 'leather', 'chain', 'amulet'] },
+};
+DATA.innPrice = 8;
+
+// ---------- 会話・イベント ----------
+// G は ゲーム側の API（say / choose / give / flag / battle など）
+DATA.talks = {
+  async elder(G) {
+    if (G.flag('cleared')) { await G.say(['ありがとう {name}よ。', 'むらは すっかり', 'あかるさを とりもどした。']); await G.say(['……じつは とおい くにでも', 'やみが ひろがっていると きく。', 'いつか ちからを かしてくれ。']); return; }
+    if (G.has('orb')) { await G.event('ending'); return; }
+    if (!G.flag('quest')) {
+      await G.say(['おお {name}よ。', 'よくぞ きてくれた。']);
+      await G.say(['ゆうべ むらの たから', '「ひかりのたま」が', 'まものに うばわれてしまった。']);
+      await G.say(['まものは きたの', 'くらやみのどうくつへ', 'にげこんだそうじゃ。']);
+      await G.say(['ひかりが きえて むらの まわりにも', 'まものが うろつきだした……', 'どうか たまを とりもどしてくれ！']);
+      await G.say(['すくないが これを つかってくれ。']);
+      G.setFlag('quest'); G.addGold(120);
+      G.sfx('item');
+      await G.say(['{name}は 120ゴールドを', 'うけとった！']);
+      await G.say(['どうくつは まっくらじゃ。', 'ひがしの ほこらに すむ', 'せんにんを たずねるがよい。']);
+      return;
+    }
+    if (!G.flag('torch')) { await G.say(['ひがしの ほこらの せんにんなら', 'あかりを もっておるはずじゃ。', 'みちに そって ひがしへ ゆけ。']); return; }
+    await G.say(['きたの どうくつは', 'はしを わたった さきじゃ。', 'たのんだぞ {name}よ。']);
+  },
+  async inn(G) {
+    const price = DATA.innPrice;
+    await G.say(['たびびとの やどやへ ようこそ。', `ひとばん ${price}ゴールドですが`, 'おとまりに なりますか？'], { keep: true });
+    const c = await G.choose(['はい', 'いいえ']);
+    if (c !== 0) { await G.say(['またの おこしを', 'おまちしております。']); return; }
+    if (G.gold() < price) { await G.say(['おや ゴールドが', 'たりないようですね。']); return; }
+    G.addGold(-price);
+    await G.say(['それでは ごゆっくり', 'おやすみください。']);
+    await G.sleep();
+    await G.say(['おはようございます。', 'HPと MPが かいふくしました。', 'いってらっしゃいませ。']);
+  },
+  async shop(G) { await G.shop('town'); },
+  async woman(G) { await G.say(['やどやで やすむと', 'HPも MPも ぜんぶ', 'かいふくするわよ。']); },
+  async girl(G) {
+    if (G.flag('bossDown')) { await G.say(['どうくつの ほうから', 'まぶしい ひかりが みえたの！']); return; }
+    await G.say(['レベルが あがると', 'じゅもんを おぼえるんだって。', 'ファイアは キノコに よくきくの。']);
+  },
+  async boy(G) { await G.say(['STARTボタンで メニュー！', 'セーブも できるよ。', 'SELECTで おとの オン・オフ！']); },
+  async guard(G) {
+    if (!G.flag('quest')) { await G.say(['そんちょうさまが', 'おまちだぞ。きたの いえだ。']); return; }
+    await G.say(['みなみの そうげんは', 'よわい まものばかりだが', 'かわの きたは てごわいぞ。']);
+    await G.say(['もりの なかは まものが', 'でやすいから きをつけろ。']);
+  },
+  async oldman(G) { await G.say(['毒キノコの どくには', 'こまったもんじゃ。', 'どくよけの おまもりが あれば……']); },
+  async hermit(G) {
+    if (!G.flag('torch')) {
+      await G.say(['ほっほっ わしは', 'ほこらの せんにんじゃ。']);
+      await G.say(['くらやみのどうくつへ', 'ゆくのか？ ならば', 'この あかりを もってゆけ。']);
+      G.setFlag('torch'); G.addItem('torch');
+      G.sfx('item');
+      await G.say(['{name}は たいまつを', 'てにいれた！']);
+      await G.say(['どうくつの おくには', 'やみの りゅうが ひそむ。', 'じゅうぶん きたえてから ゆくのじゃ。']);
+      await G.say(['ゴーレムには ほのおが', 'ききにくい。おぼえておけ。']);
+    }
+    await G.say(['つかれたら いのりを', 'ささげていくがよい。', 'いのりますか？'], { keep: true });
+    const c = await G.choose(['はい', 'いいえ']);
+    if (c === 0) { G.fullHeal(); G.sfx('heal'); await G.say(['ふしぎな ちからに つつまれ', 'HPと MPが かいふくした！']); }
+    else await G.say(['きをつけてゆくのじゃぞ。']);
+  },
+  async dragon(G) { await G.event('boss'); },
+};
+
+DATA.events = {
+  async boss(G) {
+    if (G.flag('bossDown')) return;
+    G.bgm(null);
+    await G.say(['グオオオオ……！'], { shake: true });
+    await G.say(['「ひかりのたまを', 'とりかえしに きたか', 'ちいさき ものよ。」']);
+    await G.say(['「この たまの ちからで', 'せかいを やみに', 'そめてくれるわ！」']);
+    const r = await G.battle('dragon');
+    if (r === 'win') {
+      G.setFlag('bossDown'); G.saveAuto();
+      await G.say(['エピックドラゴンは', 'やみに とけて きえた……']);
+      await G.say(['おくの だいざで', 'なにかが ひかっている。']);
+    }
+  },
+  async pedestal(G) {
+    if (!G.flag('bossDown')) return;
+    if (G.has('orb')) { await G.say(['からっぽの だいざだ。']); return; }
+    G.addItem('orb'); G.sfx('fanfare');
+    await G.say(['{name}は', 'ひかりのたまを とりもどした！']);
+    await G.say(['むらへ もどって', 'そんちょうに', 'ほうこくしよう。']);
+  },
+  async ending(G) {
+    await G.say(['おお……！ それは まさしく', 'ひかりのたま！']);
+    await G.say(['ありがとう {name}よ。', 'これで むらに へいわが もどる。']);
+    await G.ending();
+  },
+};
+
+DATA.intro = [
+  ['ここは みどりのくに。', 'ひかりのたまに まもられた', 'しずかな くに。'],
+  ['ある よる、', 'やみの りゅうが あらわれ', 'たまを うばいさった……'],
+  ['ひかりを うしなった くにに', 'まものが あふれだす。'],
+  ['いま、ひとりの わかものが', 'たびだとうとしていた――'],
+];
+DATA.endingText = [
+  ['こうして みどりのくにに', 'ひかりが もどった。'],
+  ['むらびとたちは', '{name}を たたえ', 'ゆうしゃと よんだ。'],
+  ['しかし とおい ちの はてで', 'あらたな やみが', 'うごめきはじめていた……'],
+  ['{name}の たびは', 'まだ はじまった', 'ばかりである――'],
+];
+
+// ---------- BGM（かんたんな ピコピコ音楽） ----------
+// 1文字の音名 + オクターブ数字, '-'で伸ばす, 'r'は休符。1マス = 1拍の 1/2
+DATA.bgm = {
+  title: { tempo: 150, lead: 'E5 - G5 - C6 - B5 A5 G5 - E5 - D5 E5 F5 - G5 - - - E5 - G5 - C6 - D6 C6 B5 - G5 - A5 B5 C6 - - - - -', bass: 'C3 - - - G3 - - - A2 - - - E3 - - - F2 - - - G2 - - - C3 - G2 - C3 - - -' },
+  town:  { tempo: 132, lead: 'G4 - E4 G4 C5 - B4 A4 G4 - E4 - D4 - - - F4 - A4 F4 D4 - E4 F4 G4 - - - r - - - G4 - E4 G4 C5 - D5 C5 B4 - G4 - A4 - B4 - C5 - - - G4 - E4 - C4 - - - r - - -', bass: 'C3 - G3 - C3 - G3 - G2 - D3 - G2 - D3 - F2 - C3 - F2 - C3 - G2 - D3 - G2 - D3 - C3 - G3 - A2 - E3 - F2 - C3 - G2 - D3 - C3 - G2 - C3 - - - - - - -' },
+  field: { tempo: 144, lead: 'C5 - - G4 C5 D5 E5 - D5 C5 D5 - G4 - - - A4 - - F4 A4 C5 F5 - E5 D5 C5 - D5 - - - E5 - - C5 E5 G5 A5 - G5 F5 E5 - D5 - E5 F5 G5 - E5 - C5 - D5 - C5 - - - r - - -', bass: 'C3 - C3 - G2 - G2 - G2 - G2 - D3 - D3 - F2 - F2 - C3 - C3 - G2 - G2 - D3 - D3 - C3 - C3 - A2 - A2 - F2 - F2 - G2 - G2 - C3 - G2 - C3 - - - - - - -' },
+  cave:  { tempo: 104, lead: 'A4 - - C5 B4 - - E4 F4 - E4 - D#4 - - - A4 - - C5 D5 - - E5 F5 - E5 - D5 - - -', bass: 'A2 - E3 - A2 - E3 - D3 - A2 - B2 - E2 - A2 - E3 - A2 - E3 - F2 - C3 - E2 - B2 -' },
+  shrine:{ tempo: 96,  lead: 'E5 - - - D5 - - - C5 - - - B4 - - - A4 - - - B4 - C5 - D5 - - - - - - -', bass: 'A2 - - - G2 - - - F2 - - - E2 - - - D2 - - - E2 - - - A2 - - - - - - -' },
+  battle:{ tempo: 176, lead: 'E5 E5 r E5 r C5 E5 r G5 - - - G4 - - - C5 - r G4 - r E4 - r A4 - B4 - A#4 A4 - G4 E5 G5 A5 - F5 G5 r E5 - C5 D5 B4 - - -', bass: 'C3 C3 G2 C3 C3 G2 C3 G2 G2 G2 D3 G2 G2 D3 G2 D3 C3 C3 G2 C3 E2 E2 B2 E2 F2 F2 C3 F2 F2 C3 F2 C3 G2 G2 D3 G2 G2 D3 G2 D3 G2 G2 D3 G2 G2 D3 G2 D3' },
+  boss:  { tempo: 184, lead: 'A4 C5 E5 A5 G#5 - E5 - F5 E5 D5 C5 B4 - G#4 - A4 C5 E5 A5 B5 - G#5 - A5 - - - E5 - - -', bass: 'A2 A2 A2 A2 E2 E2 E2 E2 F2 F2 F2 F2 E2 E2 E2 E2 A2 A2 A2 A2 E2 E2 E2 E2 A2 A2 E2 E2 A2 A2 A2 A2' },
+  ending:{ tempo: 108, lead: 'C5 - E5 - G5 - - - F5 - E5 - D5 - - - E5 - C5 - A4 - - - B4 - C5 - D5 - - - C5 - E5 - G5 - - - A5 - G5 - F5 - - - E5 - D5 - C5 - B4 - C5 - - - - - - -', bass: 'C3 - G3 - C3 - G3 - G2 - D3 - G2 - D3 - A2 - E3 - A2 - E3 - G2 - D3 - G2 - D3 - C3 - G3 - C3 - G3 - F2 - C3 - F2 - C3 - G2 - D3 - G2 - D3 - C3 - G2 - C3 - - -' },
+};
