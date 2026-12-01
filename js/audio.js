@@ -65,25 +65,25 @@ const Audio8 = (() => {
     if (d === 'k' || d === 'c') { // 三角波キック。fat はクリック＋中域パンチでスマホでも「ドスッ」
       const o = ctx.createOscillator(), g = ctx.createGain();
       o.type = 'triangle';
-      o.frequency.setValueAtTime(fat ? 200 : 150, t);
-      o.frequency.exponentialRampToValueAtTime(fat ? 50 : 45, t + (fat ? 0.09 : 0.08));
-      g.gain.setValueAtTime(vol * (fat ? 3.2 : 2.2), t); g.gain.exponentialRampToValueAtTime(0.001, t + (fat ? 0.14 : 0.1));
-      o.connect(g); g.connect(master); o.start(t); o.stop(t + (fat ? 0.16 : 0.12));
+      o.frequency.setValueAtTime(fat ? 160 : 150, t);
+      o.frequency.exponentialRampToValueAtTime(fat ? 46 : 45, t + (fat ? 0.12 : 0.08));
+      g.gain.setValueAtTime(vol * (fat ? 3.8 : 2.2), t); g.gain.exponentialRampToValueAtTime(0.001, t + (fat ? 0.20 : 0.1));
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + (fat ? 0.22 : 0.12));
       if (fat) {
-        const p = ctx.createOscillator(), pg = ctx.createGain(); // 80Hz 帯のボディ（スマホで聴こえる低音パンチ）
-        p.type = 'triangle'; p.frequency.value = 80;
-        pg.gain.setValueAtTime(vol * 2.0, t); pg.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
-        p.connect(pg); pg.connect(master); p.start(t); p.stop(t + 0.08);
-        const ck = ctx.createOscillator(), cg = ctx.createGain(); // アタックのクリック
-        ck.type = 'square'; ck.frequency.value = 900;
-        cg.gain.setValueAtTime(vol * 0.45, t); cg.gain.exponentialRampToValueAtTime(0.001, t + 0.012);
-        ck.connect(cg); cg.connect(master); ck.start(t); ck.stop(t + 0.016);
-        noise(t, 0.014, vol * 0.7, 2500, 8000);
+        const p = ctx.createOscillator(), pg = ctx.createGain(); // 68Hz 帯のズシン（スマホで聴こえる中低域パンチ）
+        p.type = 'triangle'; p.frequency.value = 68;
+        pg.gain.setValueAtTime(vol * 2.6, t); pg.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+        p.connect(pg); pg.connect(master); p.start(t); p.stop(t + 0.13);
+        const ck = ctx.createOscillator(), cg = ctx.createGain(); // 暗いミッドのアタック（キラキラした高音クリックは使わない）
+        ck.type = 'triangle'; ck.frequency.value = 180;
+        cg.gain.setValueAtTime(vol * 0.55, t); cg.gain.exponentialRampToValueAtTime(0.001, t + 0.018);
+        ck.connect(cg); cg.connect(master); ck.start(t); ck.stop(t + 0.022);
+        noise(t, 0.02, vol * 0.35, 400, 1800);
       }
     }
-    if (d === 's') noise(t, fat ? 0.11 : 0.09, vol * (fat ? 1.6 : 1.4), 1500, 7000);
-    else if (d === 'h') noise(t, 0.03, vol * (fat ? 0.75 : 0.7), 7000);
-    else if (d === 'c') noise(t, fat ? 0.5 : 0.45, vol * (fat ? 1.15 : 1.0), 4000);
+    if (d === 's') noise(t, fat ? 0.16 : 0.09, vol * (fat ? 2.0 : 1.4), fat ? 700 : 1500, fat ? 3200 : 7000);
+    else if (d === 'h') noise(t, fat ? 0.018 : 0.03, vol * (fat ? 0.28 : 0.7), fat ? 5000 : 7000);
+    else if (d === 'c') noise(t, fat ? 0.55 : 0.45, vol * (fat ? 0.7 : 1.0), fat ? 800 : 4000, fat ? 3500 : undefined);
   }
   // 戦闘BGM専用の厚いボイス。他BGM・SE は従来の tone() のまま。
   function voice(n, t, beat, tr) {
@@ -92,28 +92,27 @@ const Audio8 = (() => {
     if (!n.f) return;
     const full = n.len * beat;
     if (typ === 'leadfat') {
-      const short = n.len <= 1;                       // ドゥ（1マス）はスタッカートでアタックを前面に
-      const dur = full * (short ? 0.46 : 0.80);
+      // 中低域寄りの重いパルス。高音オクターブやキラキラしたクリックは使わず、デチューン＋1オクターブ下で厚くする
+      const short = n.len <= 1;
+      const dur = full * (short ? 0.70 : 0.92);
       const vol = tr.vol;
-      osc(n.f, t, dur, { wave: getPulse(0.25), vol, attack: 0.0015, lowpass: 4500 });           // 芯のパルス
-      osc(n.f * 2, t, dur * 0.65, { wave: getPulse(0.125), vol: vol * 0.34, attack: 0.0015, lowpass: 5500 }); // オクターブ上で存在感
-      osc(n.f * 4, t, Math.min(0.016, dur * 0.4), { type: 'square', vol: vol * 0.32, attack: 0.001 });      // タンのクリック
+      osc(n.f, t, dur, { wave: getPulse(0.25), vol, attack: 0.006, lowpass: 1900 });
+      osc(n.f * 1.0035, t, dur, { wave: getPulse(0.25), vol: vol * 0.55, attack: 0.007, lowpass: 1800 }); // わずかなデチューン
+      osc(n.f * 0.5, t, dur * 0.95, { wave: getPulse(0.25), vol: vol * 0.42, attack: 0.008, lowpass: 700 }); // オクターブ下支え
       return;
     }
     if (typ === 'bassfat') {
-      const dur = full * 0.90, vol = tr.vol, f = n.f;
-      // サブ（F1 など 40Hz 台）: 倍音のある 25% パルス。HP で超低域を整理、LP でブーミーさだけ残す
-      osc(f, t, dur, { wave: getPulse(0.25), vol: vol * 0.90, attack: 0.004, highpass: 36, lowpass: 280 });
-      // ボディ（2f = F2 など 80Hz 台）: スマホスピーカーで「低い！厚い！」と聴こえる主層
-      osc(f * 2, t, dur, { wave: getPulse(0.25), vol: vol * 1.15, attack: 0.002, lowpass: 1000 });
-      // 3倍音の短い噛み（ノコギリ的なアタック）
-      osc(f * 3, t, dur * 0.50, { type: 'sawtooth', vol: vol * 0.28, attack: 0.002, lowpass: 1400 });
+      const dur = full * 0.96, vol = tr.vol, f = n.f;
+      // サブ（F1 など 40Hz 台）をさらに押し上げ、2f の中低域でスマホにもズシンと伝える
+      osc(f, t, dur, { wave: getPulse(0.25), vol: vol * 1.10, attack: 0.006, highpass: 32, lowpass: 240 });
+      osc(f * 2, t, dur, { wave: getPulse(0.25), vol: vol * 1.35, attack: 0.004, lowpass: 720 });
+      osc(f * 3, t, dur * 0.70, { type: 'sawtooth', vol: vol * 0.20, attack: 0.005, lowpass: 650 });
       return;
     }
     if (typ === 'harmfat') {
-      const dur = full * 0.85, vol = tr.vol;
-      osc(n.f, t, dur, { type: 'square', vol, attack: 0.004, lowpass: 3200 });
-      if (n.f >= 120) osc(n.f * 0.5, t, dur, { type: 'square', vol: vol * 0.32, attack: 0.005, lowpass: 1100 });
+      const dur = full * 0.90, vol = tr.vol;
+      osc(n.f, t, dur, { type: 'square', vol, attack: 0.008, lowpass: 1500 });
+      if (n.f >= 90) osc(n.f * 0.5, t, dur, { type: 'square', vol: vol * 0.45, attack: 0.01, lowpass: 800 });
       return;
     }
     tone(n.f, t, full * 0.9, typ, tr.vol);
