@@ -9,7 +9,7 @@ DATA.title = { main: 'LUCIS SAGA', sub: '～三つの神の恩恵～', version: 
   // 320x288・緑4階調に変換した assets/title_320.png を 画面いっぱいに表示（方式B・2倍精細）。
   // 原画の見本メニュー（はじめから/つづきから/せってい）の範囲だけ 実UIの窓で 上書きする。
   // 原画の窓: x721-1202, y797-1077 → 160x144 座標 x87-145, y96-130
-  art: { src: 'assets/title_320.png?v=6', menu: { x: 86, y: 95, w: 61, h: 37, rowH: 10 } },
+  art: { src: 'assets/title_320.png?v=7', menu: { x: 86, y: 95, w: 61, h: 37, rowH: 10 } },
   items: ['はじめから', 'つづきから', 'せってい'],
 };
 
@@ -22,11 +22,11 @@ DATA.title = { main: 'LUCIS SAGA', sub: '～三つの神の恩恵～', version: 
 // 承認済み オープニングCG（Crosswalk #symdt9・原画 assets/opening/0N_*.png を 320x288 緑4階調に 変換）。表示順は 固定: 残業 → 事故 → 女神 → 転生。
 // 文字は 画像に 焼き込まず、セリフ・選択肢・カーソルは ゲーム側の UI で 描く。画像が 読めないときは js/cg.js の コード描画CG に もどる。
 DATA.introScenes = [
-  { id: 's01', cg: 'office',  img: 'assets/opening/01_overtime_320.png?v=6', bgm: null,     text: ['また、こんな じかんか……'] },
-  { id: 's02', cg: 'truck',   img: 'assets/opening/02_truck_accident_320.png?v=6', bgm: null, sfx: 'crit', flash: true, text: ['まぶしい ひかりが、', 'しかいを おおった。'] },
-  { id: 's03', cg: 'goddess', img: 'assets/opening/03_goddess_320.png?v=6', bgm: 'shrine', text: ['あらたな じんせいに、', 'ひとつだけ ちからを', 'さずけましょう。'], select: 'cheat',
+  { id: 's01', cg: 'office',  img: 'assets/opening/01_overtime_320.png?v=7', bgm: null,     text: ['また、こんな じかんか……'] },
+  { id: 's02', cg: 'truck',   img: 'assets/opening/02_truck_accident_320.png?v=7', bgm: null, sfx: 'crit', flash: true, text: ['まぶしい ひかりが、', 'しかいを おおった。'] },
+  { id: 's03', cg: 'goddess', img: 'assets/opening/03_goddess_320.png?v=7', bgm: 'shrine', text: ['あらたな じんせいに、', 'ひとつだけ ちからを', 'さずけましょう。'], select: 'cheat',
     after: ['「{cheat}の ちからを', 'あなたに さずけます。', 'よき じんせいを……」'] },
-  { id: 's04', cg: 'rebirth', img: 'assets/opening/04_reincarnation_320.png?v=6', bgm: 'town',   text: ['……これが、', 'おれの からだ なのか？'] },
+  { id: 's04', cg: 'rebirth', img: 'assets/opening/04_reincarnation_320.png?v=7', bgm: 'town',   text: ['……これが、', 'おれの からだ なのか？'] },
 ];
 
 // ---------- レベル・成長 ----------
@@ -439,13 +439,14 @@ DATA.endingText = [
 
 // ---------- BGM（かんたんな ピコピコ音楽） ----------
 // 1文字の音名 + オクターブ数字, '-'で伸ばす, 'r'は休符。1マス = 1拍の 1/2
+// 任意トラック: harm=ハモリ(矩形波) drum=ノイズドラム(k s h c)。battle は 1マス=16分音符（tempo 320 = 160BPM、24小節ループ）
 DATA.bgm = {
   title: { tempo: 150, lead: 'E5 - G5 - C6 - B5 A5 G5 - E5 - D5 E5 F5 - G5 - - - E5 - G5 - C6 - D6 C6 B5 - G5 - A5 B5 C6 - - - - -', bass: 'C3 - - - G3 - - - A2 - - - E3 - - - F2 - - - G2 - - - C3 - G2 - C3 - - -' },
   town:  { tempo: 132, lead: 'G4 - E4 G4 C5 - B4 A4 G4 - E4 - D4 - - - F4 - A4 F4 D4 - E4 F4 G4 - - - r - - - G4 - E4 G4 C5 - D5 C5 B4 - G4 - A4 - B4 - C5 - - - G4 - E4 - C4 - - - r - - -', bass: 'C3 - G3 - C3 - G3 - G2 - D3 - G2 - D3 - F2 - C3 - F2 - C3 - G2 - D3 - G2 - D3 - C3 - G3 - A2 - E3 - F2 - C3 - G2 - D3 - C3 - G2 - C3 - - - - - - -' },
   field: { tempo: 144, lead: 'C5 - - G4 C5 D5 E5 - D5 C5 D5 - G4 - - - A4 - - F4 A4 C5 F5 - E5 D5 C5 - D5 - - - E5 - - C5 E5 G5 A5 - G5 F5 E5 - D5 - E5 F5 G5 - E5 - C5 - D5 - C5 - - - r - - -', bass: 'C3 - C3 - G2 - G2 - G2 - G2 - D3 - D3 - F2 - F2 - C3 - C3 - G2 - G2 - D3 - D3 - C3 - C3 - A2 - A2 - F2 - F2 - G2 - G2 - C3 - G2 - C3 - - - - - - -' },
   cave:  { tempo: 104, lead: 'A4 - - C5 B4 - - E4 F4 - E4 - D#4 - - - A4 - - C5 D5 - - E5 F5 - E5 - D5 - - -', bass: 'A2 - E3 - A2 - E3 - D3 - A2 - B2 - E2 - A2 - E3 - A2 - E3 - F2 - C3 - E2 - B2 -' },
   shrine:{ tempo: 96,  lead: 'E5 - - - D5 - - - C5 - - - B4 - - - A4 - - - B4 - C5 - D5 - - - - - - -', bass: 'A2 - - - G2 - - - F2 - - - E2 - - - D2 - - - E2 - - - A2 - - - - - - -' },
-  battle:{ tempo: 176, lead: 'E5 E5 r E5 r C5 E5 r G5 - - - G4 - - - C5 - r G4 - r E4 - r A4 - B4 - A#4 A4 - G4 E5 G5 A5 - F5 G5 r E5 - C5 D5 B4 - - -', bass: 'C3 C3 G2 C3 C3 G2 C3 G2 G2 G2 D3 G2 G2 D3 G2 D3 C3 C3 G2 C3 E2 E2 B2 E2 F2 F2 C3 F2 F2 C3 F2 C3 G2 G2 D3 G2 G2 D3 G2 D3 G2 G2 D3 G2 G2 D3 G2 D3' },
+  battle:{ tempo: 320, lead: 'A3 r A3 r A3 C5 E5 - A3 r A3 r A3 C5 E5 - A5 r r r G3 B4 D5 - G5 r G3 r G3 B4 D5 - F3 r F3 r F3 A4 C5 - F3 r F3 r F3 A4 C5 - F5 r r r E3 G#4 B4 - E5 r E3 r E3 G#4 B4 - A3 r A3 r A3 E5 A5 - A3 r A3 r A3 E5 A5 - C6 r r r G3 D5 G5 - B5 r G3 r G3 D5 G5 - F3 r F3 r F3 C5 F5 - F3 r F3 r F3 C5 F5 - A5 r r r E3 B4 E5 - G#5 r E3 r E3 B4 E5 - E5 - - - G5 - - - E5 - D5 - C5 - - - D5 - - - B4 - - - D5 - E5 - D5 - - - C5 - - - E5 - - - A5 - G5 - E5 - - - A5 - - - F5 - - - E5 - D5 - C5 - - - E5 - - - G5 - - - C6 - B5 - G5 - - - B5 - - - D6 - - - B5 - G5 - D5 - - - G#5 - B5 - E6 - D6 - B5 - G#5 - B5 - - - E5 G#5 B5 E6 - - - - r r r r r r r r A3 r A3 r A3 C5 E5 - A3 r A3 r A3 C5 E5 - A5 r r r G3 B4 D5 - G5 r G3 r G3 B4 D5 - F3 r F3 r F3 A4 C5 - F3 r F3 r F3 A4 C5 - F5 r r r E3 G#4 B4 - E5 r E3 r E3 G#4 B4 - F3 r F3 r F3 A4 C5 r F3 r F3 r F3 A4 C5 F5 G3 r G3 r G3 B4 D5 r G3 r G3 r G3 B4 D5 G5 E3 r E3 r E3 G#4 B4 r E3 r E3 r E3 G#4 B4 E5 E4 F#4 G4 B4 C5 E5 F#5 G5 B5 C6 E6 F#6 E6 - - -', bass: 'A2 r A2 r A2 A3 E4 - A2 r A2 r A2 A3 E4 - A4 r r r G2 G3 D4 - G4 r G2 r G2 G3 D4 - F2 r F2 r F2 F3 C4 - F2 r F2 r F2 F3 C4 - F4 r r r E2 E3 B3 - E4 r E2 r E2 E3 B3 - A2 r A2 r A2 A3 E4 - A2 r A2 r A2 A3 E4 - A4 r r r G2 G3 D4 - G4 r G2 r G2 G3 D4 - F2 r F2 r F2 F3 C4 - F2 r F2 r F2 F3 C4 - F4 r r r E2 E3 B3 - E4 r E2 r E2 E3 B3 - C3 r C3 r C3 r C4 r C3 r C3 r C3 r C4 r G2 r G2 r G2 r G3 r G2 r G2 r G2 r G3 r A2 r A2 r A2 r A3 r A2 r A2 r A2 r A3 r F2 r F2 r F2 r F3 r F2 r F2 r F2 r F3 r C3 r C3 r C3 r C4 r C3 r C3 r C3 r C4 r G2 r G2 r G2 r G3 r G2 r G2 r G2 r G3 r E2 r E2 r E2 r E3 r E2 r E2 r E2 r E3 r E2 r E2 r E2 r E3 r E2 r E2 r E2 r E3 r A2 r A2 r A2 A3 E4 - A2 r A2 r A2 A3 E4 - A4 r r r G2 G3 D4 - G4 r G2 r G2 G3 D4 - F2 r F2 r F2 F3 C4 - F2 r F2 r F2 F3 C4 - F4 r r r E2 E3 B3 - E4 r E2 r E2 E3 B3 - F2 r F2 r F2 r F2 r F2 r F2 r F2 r F2 r G2 r G2 r G2 r G2 r G2 r G2 r G2 r G2 r E2 r E2 r E2 r E2 r E2 r E2 r E2 r E2 r E2 r E2 r E2 r E2 r E2 r E2 r E2 r E2 r', harm: 'r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r A4 r C5 r E5 r C5 r A4 r C5 r E5 r C5 r G4 r B4 r D5 r B4 r G4 r B4 r D5 r B4 r F4 r A4 r C5 r A4 r F4 r A4 r C5 r A4 r E4 r G#4 r B4 r G#4 r E4 r G#4 r B4 r G#4 r r G4 - r r E5 - r r G4 - r r C5 - r r D5 - r r B5 - r r D5 - r r G5 - r r E5 - r r C6 - r r E5 - r r A5 - r r C5 - r r A5 - r r C5 - r r F5 - r r G4 - r r E5 - r r G4 - r r C5 - r r D5 - r r B5 - r r D5 - r r G5 - r r B4 - r r G#5 - r r B4 - r r E5 - r r B4 - r r G#5 - r r B4 - r r E5 - r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r r', drum: 'c r h r s r h r k r h r s r h r k r h r s r h r k r k r s r h r k r h r s r h r k r h r s r h r k r h r s r h r k r k r s r s s c r h r s r h r k r h r s r h r k r h r s r h r k r k r s r h r k r h r s r h r k r h r s r h r k r h r s r h r k r k r s r s s c r h r s r h r k r h r s r h r k r h r s r h r k r k r s r h r k r h r s r h r k r h r s r h r k r h r s r h r k r k r s r h r k r h r s r h r k r h r s r h r k r h r s r h r k r k r s r h r k r h r s r h r k r h r s r h r k r h r s r h r k r k r s r h r c r h r s r h r k r h r s r h r k r h r s r h r k r k r s r h r k r h r s r h r k r h r s r h r k r h r s r h r k r k r s r s s k r h r s r h r k r h r s r h r k r h r s r h r k r h r s r h r k r h r s r h r k r h r s r s s s s s s s s s s s s s s s s s s' },
   boss:  { tempo: 184, lead: 'A4 C5 E5 A5 G#5 - E5 - F5 E5 D5 C5 B4 - G#4 - A4 C5 E5 A5 B5 - G#5 - A5 - - - E5 - - -', bass: 'A2 A2 A2 A2 E2 E2 E2 E2 F2 F2 F2 F2 E2 E2 E2 E2 A2 A2 A2 A2 E2 E2 E2 E2 A2 A2 E2 E2 A2 A2 A2 A2' },
   ending:{ tempo: 108, lead: 'C5 - E5 - G5 - - - F5 - E5 - D5 - - - E5 - C5 - A4 - - - B4 - C5 - D5 - - - C5 - E5 - G5 - - - A5 - G5 - F5 - - - E5 - D5 - C5 - B4 - C5 - - - - - - -', bass: 'C3 - G3 - C3 - G3 - G2 - D3 - G2 - D3 - A2 - E3 - A2 - E3 - G2 - D3 - G2 - D3 - C3 - G3 - C3 - G3 - F2 - C3 - F2 - C3 - G2 - D3 - G2 - D3 - C3 - G2 - C3 - - -' },
 };

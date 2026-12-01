@@ -10,6 +10,8 @@ const Audio8 = (() => {
     for (const s of t) { if (s === '-' && out.length) out[out.length - 1].len++; else out.push({ f: s === 'r' || s === '-' ? 0 : freq(s), len: 1 }); }
     return out;
   }
+  // ドラム譜: 'k'=キック 's'=スネア 'h'=ハイハット 'c'=クラッシュ, 'r'/'-'=休み（1マス1打）
+  function parseDrum(str) { return str.trim().split(/\s+/).map(c => ({ d: 'kshc'.includes(c) ? c : 0, len: 1 })); }
   function unlock() {
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
@@ -24,13 +26,33 @@ const Audio8 = (() => {
     o.type = type; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
   }
+  let noiseBuf = null;
+  function noise(t, dur, vol, hp, lp) { // ざらざらノイズ（ドラム用）
+    if (!ctx) return;
+    if (!noiseBuf) { noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = noiseBuf; f.type = 'highpass'; f.frequency.value = hp; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    s.connect(f); let last = f;
+    if (lp) { const l = ctx.createBiquadFilter(); l.type = 'lowpass'; l.frequency.value = lp; f.connect(l); last = l; }
+    last.connect(g); g.connect(master); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+  }
+  function drum(d, t, vol) {
+    if (d === 'k') { // 三角波を 150→45Hz に落として ドスッ
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'triangle'; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.08);
+      g.gain.setValueAtTime(vol * 2.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.12);
+    } else if (d === 's') noise(t, 0.09, vol * 1.4, 1500, 7000);
+    else if (d === 'h') noise(t, 0.03, vol * 0.7, 7000);
+    else if (d === 'c') noise(t, 0.45, vol * 1.0, 4000);
+  }
   function schedule() {
     if (!ctx || !seq) return;
     while (nextT < ctx.currentTime + 0.25) {
       const beat = 60 / seq.tempo / 2;
       for (const tr of seq.tracks) {
         const pos = step % tr.total; let acc = 0;
-        for (const n of tr.notes) { if (acc === pos) { tone(n.f, nextT, n.len * beat * 0.9, tr.type, tr.vol); break; } acc += n.len; if (acc > pos) break; }
+        for (const n of tr.notes) { if (acc === pos) { if (tr.type === 'drum') { if (n.d) drum(n.d, nextT, tr.vol); } else tone(n.f, nextT, n.len * beat * 0.9, tr.type, tr.vol); break; } acc += n.len; if (acc > pos) break; }
       }
       nextT += beat; step++;
     }
@@ -41,6 +63,8 @@ const Audio8 = (() => {
     const b = DATA.bgm[name];
     const mk = (s, type, vol) => { const notes = parse(s); return { notes, total: notes.reduce((a, n) => a + n.len, 0), type, vol }; };
     seq = { tempo: b.tempo, tracks: [mk(b.lead, 'square', 0.22), mk(b.bass, 'triangle', 0.5)] };
+    if (b.harm) seq.tracks.push(mk(b.harm, 'square', 0.09)); // 任意: ハモリ・対旋律（小さめの矩形波）
+    if (b.drum) { const d = parseDrum(b.drum); seq.tracks.push({ notes: d, total: d.length, type: 'drum', vol: 0.12 }); } // 任意: ノイズドラム
     step = 0; nextT = ctx.currentTime + 0.05; timer = setInterval(schedule, 60); schedule();
   }
   function stopSeq() { if (timer) clearInterval(timer); timer = null; seq = null; }
