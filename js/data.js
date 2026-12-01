@@ -9,23 +9,12 @@ DATA.title = { main: 'LUCIS SAGA', sub: '～三つの神の恩恵～', version: 
   // 320x288・緑4階調に変換した assets/title_320.png を 画面いっぱいに表示（方式B・2倍精細）。
   // 原画の見本メニュー（はじめから/つづきから/せってい）の範囲だけ 実UIの窓で 上書きする。
   // 原画の窓: x721-1202, y797-1077 → 160x144 座標 x87-145, y96-130
-  art: { src: 'assets/title_320.png?v=5', menu: { x: 86, y: 95, w: 61, h: 37, rowH: 10 } },
+  art: { src: 'assets/title_320.png?v=6', menu: { x: 86, y: 95, w: 61, h: 37, rowH: 10 } },
   items: ['はじめから', 'つづきから', 'せってい'],
 };
 
 // ---------- 女神の恩恵（チート能力） ----------
-// 段階1では「えらぶ・きろくする・つよさで みられる」まで。効果の計算は 段階2以降で つなぐ。
-// stage: 1, 10, 20, 30, 40, 50, 60（Game.S.cheat.stage）
-DATA.cheats = {
-  growth:   { id: 'growth',   name: '超成長', kana: 'ちょうせいちょう', alias: 'グロウス',
-              lines: ['けいけんち 3ばい', 'つよい からだで おしきる'] },
-  predator: { id: 'predator', name: '捕食者', kana: 'ほしょくしゃ',     alias: 'プレデター',
-              lines: ['まものの わざを おぼえる', 'わざと たいせいで たたかう'] },
-  smith:    { id: 'smith',    name: '神匠',   kana: 'しんしょう',       alias: 'ゴッドスミス',
-              lines: ['そうびを +10まで きょうか', 'さいきょうの ぶぐで たたかう'] },
-};
-DATA.cheatOrder = ['growth', 'predator', 'smith'];
-DATA.cheatStages = [1, 10, 20, 30, 40, 50, 60];
+// 定義・数値・進化条件は js/cheats.js（DATA.cheats / DATA.predSkills / DATA.materials / DATA.enh）に 1か所で まとめている。
 
 // ---------- 転生プロローグ（4場面） ----------
 // cg: js/cg.js の SPR['cg_' + cg]。img に 160x96 の画像パスを入れると 本番CGに 差し替わる。
@@ -33,11 +22,11 @@ DATA.cheatStages = [1, 10, 20, 30, 40, 50, 60];
 // 承認済み オープニングCG（Crosswalk #symdt9・原画 assets/opening/0N_*.png を 320x288 緑4階調に 変換）。表示順は 固定: 残業 → 事故 → 女神 → 転生。
 // 文字は 画像に 焼き込まず、セリフ・選択肢・カーソルは ゲーム側の UI で 描く。画像が 読めないときは js/cg.js の コード描画CG に もどる。
 DATA.introScenes = [
-  { id: 's01', cg: 'office',  img: 'assets/opening/01_overtime_320.png?v=5', bgm: null,     text: ['また、こんな じかんか……'] },
-  { id: 's02', cg: 'truck',   img: 'assets/opening/02_truck_accident_320.png?v=5', bgm: null, sfx: 'crit', flash: true, text: ['まぶしい ひかりが、', 'しかいを おおった。'] },
-  { id: 's03', cg: 'goddess', img: 'assets/opening/03_goddess_320.png?v=5', bgm: 'shrine', text: ['あらたな じんせいに、', 'ひとつだけ ちからを', 'さずけましょう。'], select: 'cheat',
+  { id: 's01', cg: 'office',  img: 'assets/opening/01_overtime_320.png?v=6', bgm: null,     text: ['また、こんな じかんか……'] },
+  { id: 's02', cg: 'truck',   img: 'assets/opening/02_truck_accident_320.png?v=6', bgm: null, sfx: 'crit', flash: true, text: ['まぶしい ひかりが、', 'しかいを おおった。'] },
+  { id: 's03', cg: 'goddess', img: 'assets/opening/03_goddess_320.png?v=6', bgm: 'shrine', text: ['あらたな じんせいに、', 'ひとつだけ ちからを', 'さずけましょう。'], select: 'cheat',
     after: ['「{cheat}の ちからを', 'あなたに さずけます。', 'よき じんせいを……」'] },
-  { id: 's04', cg: 'rebirth', img: 'assets/opening/04_reincarnation_320.png?v=5', bgm: 'town',   text: ['……これが、', 'おれの からだ なのか？'] },
+  { id: 's04', cg: 'rebirth', img: 'assets/opening/04_reincarnation_320.png?v=6', bgm: 'town',   text: ['……これが、', 'おれの からだ なのか？'] },
 ];
 
 // ---------- レベル・成長 ----------

@@ -146,6 +146,7 @@ const Prologue = {
         await CheatSelect.run();
         const ch = DATA.cheats[Game.S.cheat.id];
         if (sc.after) await say(sc.after.map(l => l.replace(/\{cheat\}/g, ch.name)), this.sayOpts());
+        if (Game.S.cheat.id === 'godsmith') await say(['（めがみから てっこうせき×3を', 'さずかった！）'], this.sayOpts());
       }
       await fadeOut();
     }
@@ -185,6 +186,7 @@ const CheatSelect = {
       const yes = await choose(['はい', 'いいえ']);
       if (yes === 0) {
         const st = Game.S.cheat; st.id = c.id; st.stage = 1;
+        Cheat.starter(); // 神匠: てっこうせき×3 を 支給（1回だけ）
         Audio8.sfx('level');
         return c.id;
       }
@@ -278,7 +280,7 @@ window.__test = {
       S: S && JSON.parse(JSON.stringify(S)), atk: S && P.atk(), def: S && P.def(), agi: S && P.agi(), maxhp: S && P.maxhp(),
       scene: Prologue.scene && Prologue.scene.id, sceneArt: Prologue.artReady, cgBg: (document.getElementById('screenArt') || screen).style.backgroundImage, titleArt: Title.artReady, titleSel: Title.sel,
       mag: S && P.mag(), luk: S && P.luk(), maxLv: S && P.maxLv(),
-      battle: Battle.B && { id: Battle.B.id, name: Battle.B.m.name, hp: Battle.B.hp, defend: !!Battle.B.defend, log: Battle.B.log.slice() },
+      battle: Battle.B && { id: Battle.B.id, name: Battle.B.m.name, hp: Battle.B.hp, defend: !!Battle.B.defend, log: Battle.B.log.slice(), hist: (Battle.B.hist || []).slice() },
       msg: Game.lastMsg && UI.stack.includes(Game.lastMsg) ? Game.lastMsg.pages.flat().join('/') : null,
       menu: (UI.top() && UI.top().items) ? UI.top().items.map(i => i.label) : null, sel: UI.top() && UI.top().sel, bgm: Audio8.current, save: !!loadSave(), npcs: Game.npcs ? Game.npcs.filter(n => !npcGone(n)).map(n => n.def.id) : [], fade: FADE };
   },

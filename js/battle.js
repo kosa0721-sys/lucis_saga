@@ -26,6 +26,7 @@ const Battle = {
     const B = this.B;
     for (const line of wrapText(fmt(text), 144)) {
       B.log.push(line); if (B.log.length > 3) B.log.shift();
+      (B.hist || (B.hist = [])).push(line); if (B.hist.length > 60) B.hist.shift(); // テスト・デバッグ用の 履歴
       B.typing = { n: 0, len: [...line].length };
       while (B.typing.n < B.typing.len) { B.typing.n += TURBO ? 99 : 2; if (Input.take() === 'A') B.typing.n = B.typing.len; await wait(1); }
       B.typing = null;
@@ -46,12 +47,17 @@ const Battle = {
       if (c === 2) return { type: 'defend' };
       if (c === 4) return { type: 'run' };
       if (c === 1) {
-        const list = P.spells().filter(k => DATA.spells[k].battle);
+        // じゅもん ＋ 捕食技（◆つき）を 1つの リストで（160x144 に おさまるよう 5行で スクロール）
+        const list = P.spells().filter(k => DATA.spells[k].battle).map(k => ({ kind: 'spell', id: k, d: DATA.spells[k] }))
+          .concat(Cheat.battleSkills().map(k => ({ kind: 'skill', id: k, d: DATA.predSkills[k] })));
         if (!list.length) { await this.log('まだ じゅもんを おぼえていない。', 30); continue; }
-        const i = await menu({ items: list.map(k => ({ label: DATA.spells[k].name, right: 'MP' + DATA.spells[k].mp, disabled: Game.S.mp < DATA.spells[k].mp })), x: 72, y: 84, w: 88, rowH: 10, allowDisabled: true });
+        const rows = Math.min(5, list.length), hh = rows * 10 + 12;
+        const i = await menu({ items: list.map(o => ({ label: (o.kind === 'skill' ? '◆' : '') + o.d.name, right: String(o.d.mp), disabled: Game.S.mp < o.d.mp })), x: 40, y: Math.min(84, 144 - hh), w: 120, rowH: 10, maxRows: 5, allowDisabled: true });
         if (i < 0) continue;
-        if (Game.S.mp < DATA.spells[list[i]].mp) { await this.log('MPが たりない！', 30); continue; }
-        return { type: 'spell', id: list[i] };
+        const o = list[i];
+        if (Game.S.mp < o.d.mp) { await this.log('MPが たりない！', 30); continue; }
+        if (o.kind === 'skill' && o.d.type === 'endure' && (B.endure || B.endureUsed)) { await this.log('その わざは この せんとうでは もう つかえない。', 30); continue; }
+        return { type: o.kind, id: o.id };
       }
       if (c === 3) {
         const list = invItems(it => it.kind === 'use' || it.kind === 'key');
@@ -72,8 +78,17 @@ const Battle = {
   async hitEnemy(d) {
     const B = this.B; B.hp = Math.max(0, B.hp - d); Audio8.sfx('hit'); B.eshake = 12; await wait(14);
   },
+  // 被ダメージ: てっぺき（けいげん 最大40%）→ ふしのしゅうねん（1せんとう1かい HP1で たえる）。実際の ダメージを かえす
   async hurtPlayer(d) {
-    const S = Game.S; S.hp = Math.max(0, S.hp - d); Audio8.sfx('hurt'); this.B.shake = 12; await wait(14);
+    const S = Game.S, B = this.B;
+    if (B.wall > 0 && d > 0) d = Math.max(1, d - Math.floor(d * Math.min(DATA.cheatCaps.reduceMax, B.wallRate || 0)));
+    if (d >= S.hp && B.endure && !B.endureUsed) { d = S.hp - 1; B.endure = false; B.endureUsed = true; B.endured = true; }
+    S.hp = Math.max(0, S.hp - d); Audio8.sfx('hurt'); B.shake = 12; await wait(14);
+    return d;
+  },
+  async hurtLog(d) {
+    d = await this.hurtPlayer(d); await this.log(`{name}は ${d}ポイントの ダメージを うけた！`);
+    if (this.B.endured) { this.B.endured = false; await this.log('{name}は ふしのしゅうねんで ふみとどまった！'); }
   },
   async playerAct(cmd) {
     const B = this.B, S = Game.S;
@@ -99,9 +114,44 @@ const Battle = {
         if (mul < 1) await this.log('あまり きいていない……', 6);
         await this.log(`${B.m.name}に ${d}ポイントの ダメージ！`);
       }
+    } else if (cmd.type === 'skill') {
+      await this.useSkill(cmd.id);
     } else if (cmd.type === 'item') {
       const r = await useItem(cmd.id, true);
       for (const m of r.msgs) await this.log(m, 10);
+    }
+  },
+  // ---- 捕食技
+  async useSkill(id) {
+    const B = this.B, S = Game.S, k = DATA.predSkills[id], caps = DATA.cheatCaps;
+    S.mp -= k.mp; Audio8.sfx('magic');
+    await this.log(`{name}の ${k.name}！`, 10);
+    const phys = mul => { const d = this.dmgPhys(P.atk(), B.m.def * (B.guard ? 2 : 1)); return d > 0 ? Math.max(1, Math.floor(d * mul)) : 0; };
+    const hit = async d => { if (d <= 0) { await this.log(`ミス！ ${B.m.name}に ダメージを あたえられない！`); return 0; } const real = Math.min(d, B.hp); await this.hitEnemy(d); await this.log(`${B.m.name}に ${d}ポイントの ダメージ！`); return real; };
+    if (k.type === 'heal') {
+      const v = Math.floor(P.maxhp() * k.rate + P.mag() * k.magMul), b = S.hp; S.hp = Math.min(P.maxhp(), S.hp + v); Audio8.sfx('heal');
+      await this.log(`HPが ${S.hp - b} かいふくした！`);
+    } else if (k.type === 'multi') {
+      for (let n = 0; n < k.hits && B.hp > 0; n++) await hit(phys(k.mul));
+    } else if (k.type === 'drain') {
+      const real = await hit(phys(k.mul));
+      const v = Math.floor(real * caps.drainRate), b = S.hp; S.hp = Math.min(P.maxhp(), S.hp + v); B.lastDrain = { dealt: real, healed: S.hp - b };
+      if (S.hp > b) { Audio8.sfx('heal'); await this.log(`HPを ${S.hp - b} すいとった！`); }
+    } else if (k.type === 'poison') {
+      await hit(phys(k.mul));
+      if (B.hp > 0) { if (B.epoison) await this.log(`${B.m.name}は すでに どくに おかされている。`); else { B.epoison = true; Audio8.sfx('poison'); await this.log(`${B.m.name}は どくに おかされた！`); } }
+    } else if (k.type === 'crit') {
+      if (rnd() < Math.min(caps.critMax, k.crit)) { Audio8.sfx('crit'); await this.log('かいしんの いちげき！', 6); await hit(Math.max(1, Math.floor(P.atk() * (0.55 + rnd() * 0.2) * k.mul))); }
+      else await hit(phys(k.mul));
+    } else if (k.type === 'endure') {
+      B.endure = true; await this.log('{name}は しゅうねんを まとった！（1かいだけ たえる）');
+    } else if (k.type === 'mpdrain') {
+      await hit(Math.max(1, rint(...k.power) + Math.floor(P.mag() / 4)));
+      const b = S.mp; S.mp = Math.min(P.maxmp(), S.mp + rint(...k.mpGain)); if (S.mp > b) await this.log(`MPが ${S.mp - b} かいふくした！`);
+    } else if (k.type === 'wall') {
+      B.wall = k.turns; B.wallRate = Math.min(caps.reduceMax, k.reduce); await this.log(`{name}は てっぺきの かまえ！（${k.turns}ターン）`);
+    } else if (k.type === 'breath') {
+      await hit(Math.max(1, Math.floor(rint(...k.power) * P.spellMul())));
     }
   },
   async enemyAct() {
@@ -112,12 +162,12 @@ const Battle = {
       if (rnd() < P.evadeRate()) { await this.log(`{name}は ひらりと みをかわした！`); return; }
       const d = half(this.dmgPhys(m.atk, P.def()));
       if (d <= 0) { await this.log('ミス！ ダメージを うけない！'); return; }
-      await this.hurtPlayer(d); await this.log(`{name}は ${d}ポイントの ダメージを うけた！`);
+      await this.hurtLog(d);
     };
     if (act.type === 'attack') { await this.log(`${m.name}の こうげき！`, 6); await attack(); }
     else if (act.type === 'attack2') { await this.log(`${m.name}は ${act.msg}`, 6); await attack(); if (S.hp > 0) await attack(); }
-    else if (act.type === 'spell') { Audio8.sfx('magic'); await this.log(`${m.name}は ${act.name}を となえた！`, 10); const d = half(rint(...act.power)); await this.hurtPlayer(d); await this.log(`{name}は ${d}ポイントの ダメージを うけた！`); }
-    else if (act.type === 'breath') { await this.log(`${m.name}は ${act.name}を はいた！`, 10); const d = half(rint(...act.power)); await this.hurtPlayer(d); await this.log(`{name}は ${d}ポイントの ダメージを うけた！`); }
+    else if (act.type === 'spell') { Audio8.sfx('magic'); await this.log(`${m.name}は ${act.name}を となえた！`, 10); await this.hurtLog(half(rint(...act.power))); }
+    else if (act.type === 'breath') { await this.log(`${m.name}は ${act.name}を はいた！`, 10); await this.hurtLog(half(rint(...act.power))); }
     else if (act.type === 'poison') {
       await this.log(`${m.name}は ${act.msg}`, 8);
       if (P.acc() === 'poisonguard') await this.log('どくよけのおまもりが {name}を まもった！');
@@ -156,6 +206,8 @@ const Battle = {
       }
       // ターンの終わり
       B.defend = false;
+      if (B.wall > 0) { B.wall--; if (!B.wall) await this.log('てっぺきの かまえが とけた。', 10); }
+      if (B.epoison && B.hp > 0) { const d = Math.max(1, Math.floor(m.hp * DATA.predSkills.spore.tick)); await this.hitEnemy(d); await this.log(`どくで ${m.name}に ${d}ポイントの ダメージ！`, 10); if (B.hp <= 0) return this.win(); }
       if (S.poison && S.hp > 0) { const d = rint(1, 3); S.hp = Math.max(1, S.hp - d); Audio8.sfx('poison'); await this.log(`どくで {name}は ${d}ポイントの ダメージ！`, 10); }
       if (P.acc() === 'regen' && S.hp > 0 && S.hp < P.maxhp()) { S.hp = Math.min(P.maxhp(), S.hp + 2); }
     }
@@ -164,10 +216,12 @@ const Battle = {
     const B = this.B, S = Game.S, m = B.m;
     Audio8.play(null);
     for (let i = 0; i < 16; i++) { B.sink = i / 16; await wait(2); }
-    B.sink = 1; B.over = true; S.kills++;
+    B.sink = 1; B.over = true; S.kills++; Cheat.onKill(B.id);
     Audio8.sfx('win');
     await this.log(`${m.name}を たおした！`, 20);
-    if (m.exp) { S.exp += m.exp; await this.log(`けいけんち ${m.exp}ポイントを かくとく！`, 16); }
+    // 超成長: せんとうの けいけんち だけ ×3（段階20で ×5・重ねがけなし）。ゴールド・ドロップには かけない
+    const xm = Cheat.expMul(), ex = m.exp * xm;
+    if (ex) { S.exp += ex; await this.log(`けいけんち ${ex}ポイントを かくとく！`, 16); if (xm > 1) await this.log(`（超成長の おんけい ×${xm}）`, 10); }
     let gold = m.gold; if (P.acc() === 'luck') gold = Math.ceil(gold * 1.25);
     if (gold) { G.addGold(gold); await this.log(`${gold}ゴールドを てにいれた！`, 16); }
     if (m.drop) {
@@ -179,6 +233,11 @@ const Battle = {
         else await this.log('しかし もちものが いっぱいだ……', 16);
       }
     }
+    // 神匠: まものの そざい
+    for (const k of Cheat.dropMats(B.id)) await this.log(`${DATA.materials[k].name}を てにいれた！`, 10);
+    // 捕食者: わざを とりこむ
+    const sk = Cheat.tryLearn(B.id);
+    if (sk) { Audio8.sfx('magic'); await this.log(`${m.name}の ちからを とりこんだ！`, 10); await this.log(`${DATA.predSkills[sk].name}を おぼえた！`, 20); if (Game.S.cheat.equippedSkills.includes(sk)) await this.log('（じゅもんで ◆わざとして つかえる）', 16); else await this.log('（わくが いっぱい：おんけいで いれかえ）', 16); }
     await this.levelUp();
     await this.waitA();
     return 'win';
@@ -193,6 +252,7 @@ const Battle = {
       for (const [nm, k] of st) if (b[k] > a[k]) await this.log(`${nm}が ${b[k] - a[k]} あがった！`, 10);
       S.hp += b.hp - a.hp; S.mp += b.mp - a.mp;
       for (const k in DATA.spells) if (DATA.spells[k].lv === S.lv) { Audio8.sfx('magic'); await this.log(`${DATA.spells[k].name}の じゅもんを おぼえた！`, 30); }
+      const pt = Cheat.grantPoints(); if (pt) await this.log(`ふりわけポイント +${pt}（おんけい で ふりわけ）`, 16);
     }
   },
   async waitA() { if (TURBO) return; for (let i = 0; i < 240; i++) { const b = Input.take(); if (b === 'A' || b === 'B') break; await wait(1); } },

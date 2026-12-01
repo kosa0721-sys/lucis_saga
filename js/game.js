@@ -2,7 +2,7 @@
 'use strict';
 const SAVE_KEY = 'lucis-saga-save-v1';
 const LEGACY_SAVE_KEY = 'gb-rpg-save-v1'; // ドットクエスト時代のセーブ。読まない・消さない・上書きしない。
-const SAVE_VERSION = 2;
+const SAVE_VERSION = 3;
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
 const Game = {
@@ -11,7 +11,7 @@ const Game = {
 };
 
 // ---------- ステータス計算 ----------
-function maxLvOf(s) { const c = s && s.cheat; return c && c.id === 'growth' && c.stage >= 60 ? DATA.maxLevel : DATA.normalMaxLevel; }
+function maxLvOf(s) { return Math.min(DATA.maxLevel, Cheat.eff('maxLv', s) || DATA.normalMaxLevel); } // 超成長 段階60 で 150
 const P = {
   base() { return DATA.levels[Game.S.lv]; },
   // 基本値 + 恩恵の 振りわけ（allocated）
@@ -19,8 +19,9 @@ const P = {
   maxLv() { return maxLvOf(Game.S); },
   maxhp() { return this.stat('hp'); }, maxmp() { return this.stat('mp'); },
   acc() { const a = Game.S.eq.acc; return a ? DATA.items[a].acc : null; },
-  atk() { const w = Game.S.eq.weapon; return this.stat('str') + (w ? DATA.items[w].atk : 0); },
-  def() { const a = Game.S.eq.armor; return this.stat('vit') + (a ? DATA.items[a].def : 0); },
+  // 毎回 さいけいさん: 基本値（＋ふりわけ）＋ そうび（基本性能×きょうか倍率）。どこにも 足しこまないので 二重加算しない
+  atk() { return this.stat('str') + Cheat.eqVal(Game.S.eq.weapon, 'atk'); },
+  def() { return this.stat('vit') + Cheat.eqVal(Game.S.eq.armor, 'def'); },
   agi() { return this.stat('agi') + (this.acc() === 'speed' ? 10 : 0); },
   mag() { return this.stat('mag'); },
   luk() { return this.stat('luk'); },
@@ -85,7 +86,9 @@ function newCheatState() {
   return { id: null, stage: 1,
     counters: { kills: 0, distinctKills: [], captureAttempts: {}, firstKillRewards: [] },
     learnedSkills: [], learnedPassives: [], equippedSkills: [], equippedPassives: [],
-    allocatedPoints: 0, allocated: { str: 0, vit: 0, agi: 0, hp: 0, mp: 0, mag: 0, luk: 0 }, unlockFlags: {} };
+    allocatedPoints: 0, allocated: { str: 0, vit: 0, agi: 0, hp: 0, mp: 0, mag: 0, luk: 0 }, unlockFlags: {},
+    // 段階2: ptLv=ふりわけポイントを 付与ずみの レベル / mats=神匠の そざい / enh=そうびごとの きょうか値 / enhancedKinds=きょうかした そうびの しゅるい
+    ptLv: 1, mats: {}, enh: {}, enhancedKinds: [] };
 }
 // セーブの形を 最新版に そろえる（古い版・こわれた値・消えたID があっても 止まらない）
 function migrateSave(raw) {
@@ -96,7 +99,9 @@ function migrateSave(raw) {
   let v = num(s.v, 1);
   // --- v1 → v2: 恩恵（チート）を追加
   if (v < 2) { s.cheat = s.cheat || newCheatState(); v = 2; }
-  // （今後: if (v < 3) { ...; v = 3; } と ここに 足していく）
+  // --- v2 → v3: 恩恵の 実効果（ptLv / mats / enh / enhancedKinds・id smith → godsmith）。足りない ものは 下の 補正で 安全に うめる
+  if (v < 3) { v = 3; }
+  // （今後: if (v < 4) { ...; v = 4; } と ここに 足していく）
   s.v = SAVE_VERSION;
   // --- 基本の数値
   s.name = def.name; s.lv = num(s.lv, 1, 1, DATA.maxLevel); s.exp = num(s.exp, 0);
@@ -112,6 +117,7 @@ function migrateSave(raw) {
   // --- 恩恵
   const c = obj(s.cheat), dc = newCheatState();
   s.cheat = Object.assign(dc, c);
+  if (DATA.cheatAlias[c.id]) c.id = DATA.cheatAlias[c.id];
   s.cheat.id = DATA.cheats[c.id] ? c.id : null;
   s.cheat.stage = DATA.cheatStages.includes(c.stage) ? c.stage : 1;
   s.cheat.counters = Object.assign(newCheatState().counters, obj(c.counters));
@@ -121,6 +127,9 @@ function migrateSave(raw) {
   s.cheat.allocatedPoints = num(c.allocatedPoints, 0); s.cheat.allocated = Object.assign(newCheatState().allocated, obj(c.allocated));
   s.cheat.unlockFlags = obj(c.unlockFlags);
   for (const k in s.cheat.allocated) s.cheat.allocated[k] = num(s.cheat.allocated[k], 0);
+  Cheat.normalize(s.cheat);
+  if (s.cheat.id === 'predator') s.cheat.equippedSkills = s.cheat.equippedSkills.slice(0, Cheat.eff('slots', s) || 3);
+  if (s.cheat.ptLv > s.lv) s.cheat.ptLv = s.lv;
   // --- レベル上限（ふつう 99 / 超成長 段階60 で 150）
   const cap = maxLvOf(s); if (s.lv > cap) s.lv = cap;
   const L = DATA.levels[s.lv], al = s.cheat.allocated;
@@ -322,8 +331,9 @@ async function fieldMenu() {
   const st = panel(() => statusWin(0, 0));
   let sel = 0;
   for (;;) {
-    const i = await menu({ items: ['つよさ', 'じゅもん', 'どうぐ', 'そうび', 'セーブ', 'とじる'], x: 92, y: 0, w: 68, sel });
-    if (i < 0 || i === 5) break; sel = i;
+    const i = await menu({ items: ['つよさ', 'じゅもん', 'どうぐ', 'そうび', 'セーブ', 'おんけい', 'とじる'], x: 92, y: 0, w: 68, sel });
+    if (i < 0 || i === 6) break; sel = i;
+    if (i === 5) await BlessMenu.open();
     if (i === 0) await showStatus();
     if (i === 1) { if (await spellMenuField()) break; }
     if (i === 2) { if (await itemMenuField()) break; }
@@ -391,7 +401,7 @@ async function useItem(id, inBattle) { // 戻り値: {used, msgs, ret}
   return { used: true, msgs };
 }
 function invItems(filter) { return Game.S.inv.map((e, i) => ({ e, i })).filter(o => !filter || filter(DATA.items[o.e.id])); }
-function itemLabel(e) { const it = DATA.items[e.id]; return { label: it.name, right: it.kind === 'use' ? '×' + e.n : (it.kind === 'key' ? '★' : '') }; }
+function itemLabel(e) { const it = DATA.items[e.id]; return { label: Cheat.itemName(e.id), right: it.kind === 'use' ? '×' + e.n : (it.kind === 'key' ? '★' : '') }; }
 async function itemMenuField() {
   for (;;) {
     const list = invItems();
@@ -426,12 +436,12 @@ async function equipMenu() {
     if (desc) drawText(desc, 8, 126, 2);
   });
   for (;;) {
-    const items = slots.map(s => ({ label: SLOT_NAME[s] + '：' + (S.eq[s] ? DATA.items[S.eq[s]].name : 'なし') }));
+    const items = slots.map(s => ({ label: SLOT_NAME[s] + '：' + (S.eq[s] ? Cheat.itemName(S.eq[s]) : 'なし') }));
     const i = await menu({ items, x: 0, y: 0, w: W, title: 'そうび（3つまで）', sel, onMove: k => { desc = S.eq[slots[k]] ? DATA.items[S.eq[slots[k]]].desc : ''; } });
     if (i < 0) break; sel = i;
     const slot = slots[i];
     const cands = invItems(it => it.kind === slot);
-    const opts = cands.map(o => ({ label: DATA.items[o.e.id].name }));
+    const opts = cands.map(o => ({ label: Cheat.itemName(o.e.id) }));
     opts.push({ label: 'はずす', disabled: !S.eq[slot] });
     const c = await menu({ items: opts, x: 24, y: 24, w: 128, maxRows: 6, onMove: k => { desc = k < cands.length ? DATA.items[cands[k].e.id].desc : ''; } });
     if (c < 0) continue;
@@ -495,5 +505,134 @@ const Shop = {
       if (await choose(['はい', 'いいえ']) !== 0) continue;
       Bag.remove(id); G.addGold(pr); Audio8.sfx('item'); await say(['まいど！']);
     }
+  },
+};
+
+// ---------- おんけい（恩恵）メニュー: 段階・つぎの しんか条件・しんか・各チートの 操作 ----------
+const STAT_JP = [['こうげき', 'str'], ['ぼうぎょ', 'vit'], ['すばやさ', 'agi'], ['まりょく', 'mag'], ['こううん', 'luk']];
+const BlessMenu = {
+  info() { // 上の 情報窓（0〜84）
+    const S = Game.S, d = Cheat.def(), c = S.cheat;
+    drawWin(0, 0, W, 84);
+    if (!d) { drawText('おんけい：なし', 8, 8); return; }
+    drawText(`${d.name} Lv${c.stage}`, 8, 6); const cur = d.stages[c.stage]; drawText(cur ? cur.desc : '', 8, 16, 2);
+    if (Cheat.canEvolve() && (Game.frame >> 4) % 2 === 0) drawText('しんかOK', 152 - textW('しんかOK'), 6);
+    const n = Cheat.nextStage();
+    if (!n) { drawText('さいごの だんかい', 8, 30); return; }
+    drawText(`つぎ Lv${n.g}${n.sealed ? '（ふういん）' : ''}`, 8, 28); if (!n.sealed) drawText(n.desc, 8, 38, 2);
+    Cheat.needList().slice(0, 3).forEach((r, i) => { const ok = r.have >= r.need; drawText(`${ok ? '◆' : '・'}${r.label}`, 8, 50 + i * 10, ok ? 3 : 2); const v = `${Math.min(r.have, r.need)}/${r.need}`; drawText(v, 152 - textW(v), 50 + i * 10, ok ? 3 : 2); });
+  },
+  items() {
+    const id = Cheat.id(), it = [{ label: 'しんか', disabled: !Cheat.canEvolve(), key: 'evolve' }];
+    if (id === 'growth') it.push({ label: 'ふりわけ', right: String(Game.S.cheat.allocatedPoints), disabled: !Cheat.eff('pointsPerLv'), key: 'alloc' });
+    if (id === 'predator') it.push({ label: 'わざセット', key: 'skills' });
+    if (id === 'godsmith') { it.push({ label: 'きょうか', key: 'enh' }); it.push({ label: 'ぶんかい', disabled: !Cheat.canDismantle(), key: 'dis' }); it.push({ label: 'そざい', key: 'mats' }); }
+    return it;
+  },
+  async open() {
+    if (!Cheat.def()) { await say(['おんけいを もっていない。']); return; }
+    const p = panel(() => this.info());
+    let sel = 0;
+    for (;;) {
+      const items = this.items();
+      const i = await menu({ items, x: 0, y: 84, w: 88, rowH: 12, sel, allowDisabled: true });
+      if (i < 0) break; sel = i;
+      const k = items[i].key;
+      if (items[i].disabled) { Audio8.sfx('bump'); if (k === 'evolve') await say(['まだ しんかの じょうけんを', 'みたしていない。']); else if (k === 'alloc') await say(['Lv10に しんかすると', 'ふりわけが できる。']); else await say(['Lv10に しんかすると', 'つかえる。']); continue; }
+      if (k === 'evolve') await this.evolve();
+      if (k === 'alloc') await this.alloc();
+      if (k === 'skills') await this.skills();
+      if (k === 'enh') await this.enhance();
+      if (k === 'dis') await this.dismantle();
+      if (k === 'mats') await this.mats();
+    }
+    UI.remove(p);
+  },
+  async evolve() {
+    const n = Cheat.nextStage();
+    await say([`${Cheat.def().name}を Lv${n.g}に`, 'しんか させますか？'], { keep: true });
+    if (await choose(['はい', 'いいえ']) !== 0) return;
+    const before = Game.S.cheat.allocatedPoints;
+    if (!Cheat.evolve()) return;
+    Audio8.sfx('level');
+    const msg = [`${Cheat.def().name}が Lv${n.g}に しんかした！`, n.desc];
+    if (Game.S.cheat.allocatedPoints > before) msg.push(`ふりわけポイント +${Game.S.cheat.allocatedPoints - before}`);
+    await say(msg);
+  },
+  async alloc() {
+    const c = Game.S.cheat; let sel = 0;
+    for (;;) {
+      const items = STAT_JP.map(([nm, k]) => ({ label: nm, right: `${P.stat(k)}(+${c.allocated[k]})` }));
+      const i = await menu({ items, x: 24, y: 20, w: 136, title: `ふりわけ のこり ${c.allocatedPoints}`, sel });
+      if (i < 0) return; sel = i;
+      if (!Cheat.allocate(STAT_JP[i][1])) { Audio8.sfx('bump'); await say(['ポイントが ない。']); continue; }
+      Audio8.sfx('ok');
+    }
+  },
+  async skills() {
+    const c = Game.S.cheat;
+    if (!c.learnedSkills.length) { await say(['まだ ほしょくわざを', 'おぼえていない。', 'まものを たおして とりこもう。']); return; }
+    let sel = 0, desc = '';
+    const dp = panel(() => { drawWin(0, 112, W, 32); drawText(`わく ${c.equippedSkills.length}/${Cheat.slots()}`, 8, 116, 2); if (desc) drawText(desc, 8, 128); });
+    for (;;) {
+      const L = c.learnedSkills;
+      const items = L.map(k => ({ label: (c.equippedSkills.includes(k) ? '★' : '　') + DATA.predSkills[k].name, right: 'MP' + DATA.predSkills[k].mp }));
+      const i = await menu({ items, x: 0, y: 0, w: W, maxRows: 7, title: 'ほしょくわざ（★=セット）', sel, onMove: s => { desc = DATA.predSkills[L[s]].desc; } });
+      if (i < 0) break; sel = i;
+      const sk = L[i];
+      if (Cheat.setSkill(sk)) { Audio8.sfx('ok'); continue; }
+      // わくが いっぱい → いれかえ
+      const r = await menu({ items: c.equippedSkills.map(k => DATA.predSkills[k].name), x: 40, y: 40, w: 120, title: 'どれと いれかえる？' });
+      if (r >= 0) { Cheat.setSkill(sk, r); Audio8.sfx('ok'); }
+    }
+    UI.remove(dp);
+  },
+  async enhance() {
+    const S = Game.S;
+    let msg = '';
+    for (;;) {
+      const slots = ['weapon', 'armor'];
+      const lines = slots.map(s => { const id = S.eq[s]; return { label: SLOT_NAME[s] + '：' + (id ? Cheat.itemName(id) : 'なし'), disabled: !id }; });
+      let cur = 0;
+      const dp = panel(() => {
+        drawWin(0, 48, W, 96); const id = S.eq[slots[cur]];
+        drawText(`てっこうせき ${Cheat.mat('ore')}  そざい ${Cheat.monTotal()}`, 8, 58); drawText(`${S.gold}G`, 152 - textW(`${S.gold}G`), 72);
+        if (id) {
+          const key = slots[cur] === 'weapon' ? 'atk' : 'def', n = Cheat.enhOf(id), mx = Cheat.enhMax();
+          if (n >= mx) drawText(`+${n}（じょうげん）`, 8, 90);
+          else { const c = Cheat.enhCost(id), nx = Math.floor((DATA.items[id][key]) * (1 + (n + 1) * DATA.enh.mulPer));
+            drawText(`+${n}→+${n + 1}  ${key === 'atk' ? 'こうげき' : 'ぼうぎょ'} ${Cheat.eqVal(id, key)}→${nx}`, 8, 90);
+            drawText(`ひつよう：てっこうせき${c.ore}${c.mon ? ' そざい' + c.mon : ''} ${c.gold}G`, 8, 102, 2); }
+          drawText('せいこうりつ 100%', 8, 114, 2);
+        }
+        if (msg) drawText(msg, 8, 128);
+      });
+      const i = await menu({ items: lines, x: 0, y: 0, w: W, title: 'そうび きょうか', allowDisabled: true, onMove: s => { cur = s; } });
+      UI.remove(dp);
+      if (i < 0) return;
+      const id = S.eq[slots[i]]; if (!id) continue;
+      const why = Cheat.canEnhance(id);
+      if (why !== 'ok') { Audio8.sfx('bump'); msg = { max: 'これいじょう きょうか できない', mats: 'そざいが たりない', gold: 'ゴールドが たりない' }[why] || ''; continue; }
+      await say([`${Cheat.itemName(id)}を きょうか しますか？`], { keep: true });
+      if (await choose(['はい', 'いいえ']) !== 0) { msg = ''; continue; }
+      Cheat.enhance(id); Audio8.sfx('level'); msg = `${Cheat.itemName(id)}に なった！`;
+    }
+  },
+  async dismantle() {
+    for (;;) {
+      const list = invItems(it => it.kind === 'weapon' || it.kind === 'armor');
+      if (!list.length) { await say(['ぶんかいできる そうびが', 'もちものに ない。', '（そうびちゅうの ものは できない）']); return; }
+      const i = await menu({ items: list.map(o => itemLabel(o.e)), x: 0, y: 0, w: W, maxRows: 7, title: 'ぶんかい（もちもの）' });
+      if (i < 0) return;
+      const id = list[i].e.id, y = Cheat.dismantleYield(id, Cheat.copies(id) === 1);
+      await say([`${Cheat.itemName(id)}を ぶんかい しますか？`, `→てっこうせき${y.ore}${y.mon ? ' そざい' + y.mon : ''}`, '（そうびは なくなります）'], { keep: true });
+      if (await choose(['はい', 'いいえ']) !== 0) continue;
+      Cheat.dismantle(id); Audio8.sfx('item'); await say(['ぶんかい した！']);
+    }
+  },
+  async mats() {
+    const ks = Object.keys(DATA.materials).filter(k => Cheat.mat(k) > 0);
+    if (!ks.length) { await say(['そざいを もっていない。']); return; }
+    await menu({ items: ks.map(k => ({ label: DATA.materials[k].name, right: '×' + Cheat.mat(k) })), x: 0, y: 0, w: W, maxRows: 9, title: 'そざい' });
   },
 };

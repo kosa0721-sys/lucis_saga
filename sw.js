@@ -1,7 +1,7 @@
-const CACHE_NAME = 'lucis-saga-v5';
-const V = '?v=5';
+const CACHE_NAME = 'lucis-saga-v6';
+const V = '?v=6';
 const ASSETS = ['./', './index.html', './style.css' + V, './manifest.json',
-  ...['font', 'sprites', 'data', 'cg', 'audio', 'core', 'ui', 'game', 'battle', 'main'].map(n => `./js/${n}.js${V}`),
+  ...['font', 'sprites', 'data', 'cheats', 'cg', 'audio', 'core', 'ui', 'game', 'battle', 'main'].map(n => `./js/${n}.js${V}`),
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-192.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-48.png', './assets/ui_top.webp' + V, './assets/ui_bottom.webp' + V, './assets/ui_corners.png' + V, './assets/title_320.png' + V, './assets/opening/01_overtime_320.png' + V, './assets/opening/02_truck_accident_320.png' + V, './assets/opening/03_goddess_320.png' + V, './assets/opening/04_reincarnation_320.png' + V];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
