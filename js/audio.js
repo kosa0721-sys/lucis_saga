@@ -10,7 +10,7 @@ const Audio8 = (() => {
     for (const s of t) { if (s === '-' && out.length) out[out.length - 1].len++; else out.push({ f: s === 'r' || s === '-' ? 0 : freq(s), len: 1 }); }
     return out;
   }
-  // ドラム譜: 'k'=キック 's'=スネア 'h'=ハイハット 'c'=クラッシュ, 'r'/'-'=休み（1マス1打）
+  // ドラム譜: 'k'=キック 's'=スネア 'h'=ハイハット 'c'=キック+クラッシュ, 'r'/'-'=休み（1マス1打）
   function parseDrum(str) { return str.trim().split(/\s+/).map(c => ({ d: 'kshc'.includes(c) ? c : 0, len: 1 })); }
   function unlock() {
     if (!ctx) {
@@ -26,7 +26,31 @@ const Audio8 = (() => {
     o.type = type; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
   }
-  let noiseBuf = null;
+  let noiseBuf = null, pulseCache = {};
+  function getPulse(duty) {
+    if (!pulseCache[duty]) {
+      const N = 32, real = new Float32Array(N), imag = new Float32Array(N);
+      for (let n = 1; n < N; n++) imag[n] = (2 / (n * Math.PI)) * Math.sin(n * Math.PI * duty);
+      pulseCache[duty] = ctx.createPeriodicWave(real, imag);
+    }
+    return pulseCache[duty];
+  }
+  function osc(f, t, dur, opt) {
+    if (!ctx || !f || !opt.vol) return;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    if (opt.wave) o.setPeriodicWave(opt.wave); else o.type = opt.type || 'square';
+    o.frequency.value = f;
+    const atk = opt.attack || 0.002;
+    const peak = Math.max(opt.vol, 0.001);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + atk);
+    g.gain.exponentialRampToValueAtTime(0.001, t + Math.max(dur, atk + 0.008));
+    let node = o;
+    if (opt.highpass) { const h = ctx.createBiquadFilter(); h.type = 'highpass'; h.frequency.value = opt.highpass; h.Q.value = 0.7; node.connect(h); node = h; }
+    if (opt.lowpass) { const l = ctx.createBiquadFilter(); l.type = 'lowpass'; l.frequency.value = opt.lowpass; l.Q.value = 0.7; node.connect(l); node = l; }
+    node.connect(g); g.connect(master);
+    o.start(t); o.stop(t + dur + 0.03);
+  }
   function noise(t, dur, vol, hp, lp) { // ざらざらノイズ（ドラム用）
     if (!ctx) return;
     if (!noiseBuf) { noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
@@ -36,15 +60,63 @@ const Audio8 = (() => {
     if (lp) { const l = ctx.createBiquadFilter(); l.type = 'lowpass'; l.frequency.value = lp; f.connect(l); last = l; }
     last.connect(g); g.connect(master); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
   }
-  function drum(d, t, vol) {
-    if (d === 'k') { // 三角波を 150→45Hz に落として ドスッ
+  function drum(d, t, vol, voice) {
+    const fat = voice === 'drumfat';
+    if (d === 'k' || d === 'c') { // 三角波キック。fat はクリック＋中域パンチでスマホでも「ドスッ」
       const o = ctx.createOscillator(), g = ctx.createGain();
-      o.type = 'triangle'; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.08);
-      g.gain.setValueAtTime(vol * 2.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
-      o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.12);
-    } else if (d === 's') noise(t, 0.09, vol * 1.4, 1500, 7000);
-    else if (d === 'h') noise(t, 0.03, vol * 0.7, 7000);
-    else if (d === 'c') noise(t, 0.45, vol * 1.0, 4000);
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(fat ? 200 : 150, t);
+      o.frequency.exponentialRampToValueAtTime(fat ? 50 : 45, t + (fat ? 0.09 : 0.08));
+      g.gain.setValueAtTime(vol * (fat ? 3.2 : 2.2), t); g.gain.exponentialRampToValueAtTime(0.001, t + (fat ? 0.14 : 0.1));
+      o.connect(g); g.connect(master); o.start(t); o.stop(t + (fat ? 0.16 : 0.12));
+      if (fat) {
+        const p = ctx.createOscillator(), pg = ctx.createGain(); // 80Hz 帯のボディ（スマホで聴こえる低音パンチ）
+        p.type = 'triangle'; p.frequency.value = 80;
+        pg.gain.setValueAtTime(vol * 2.0, t); pg.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+        p.connect(pg); pg.connect(master); p.start(t); p.stop(t + 0.08);
+        const ck = ctx.createOscillator(), cg = ctx.createGain(); // アタックのクリック
+        ck.type = 'square'; ck.frequency.value = 900;
+        cg.gain.setValueAtTime(vol * 0.45, t); cg.gain.exponentialRampToValueAtTime(0.001, t + 0.012);
+        ck.connect(cg); cg.connect(master); ck.start(t); ck.stop(t + 0.016);
+        noise(t, 0.014, vol * 0.7, 2500, 8000);
+      }
+    }
+    if (d === 's') noise(t, fat ? 0.11 : 0.09, vol * (fat ? 1.6 : 1.4), 1500, 7000);
+    else if (d === 'h') noise(t, 0.03, vol * (fat ? 0.75 : 0.7), 7000);
+    else if (d === 'c') noise(t, fat ? 0.5 : 0.45, vol * (fat ? 1.15 : 1.0), 4000);
+  }
+  // 戦闘BGM専用の厚いボイス。他BGM・SE は従来の tone() のまま。
+  function voice(n, t, beat, tr) {
+    if (tr.type === 'drum') { if (n.d) drum(n.d, t, tr.vol, tr.voice); return; }
+    const typ = tr.voice || tr.type;
+    if (!n.f) return;
+    const full = n.len * beat;
+    if (typ === 'leadfat') {
+      const short = n.len <= 1;                       // ドゥ（1マス）はスタッカートでアタックを前面に
+      const dur = full * (short ? 0.46 : 0.80);
+      const vol = tr.vol;
+      osc(n.f, t, dur, { wave: getPulse(0.25), vol, attack: 0.0015, lowpass: 4500 });           // 芯のパルス
+      osc(n.f * 2, t, dur * 0.65, { wave: getPulse(0.125), vol: vol * 0.34, attack: 0.0015, lowpass: 5500 }); // オクターブ上で存在感
+      osc(n.f * 4, t, Math.min(0.016, dur * 0.4), { type: 'square', vol: vol * 0.32, attack: 0.001 });      // タンのクリック
+      return;
+    }
+    if (typ === 'bassfat') {
+      const dur = full * 0.90, vol = tr.vol, f = n.f;
+      // サブ（F1 など 40Hz 台）: 倍音のある 25% パルス。HP で超低域を整理、LP でブーミーさだけ残す
+      osc(f, t, dur, { wave: getPulse(0.25), vol: vol * 0.90, attack: 0.004, highpass: 36, lowpass: 280 });
+      // ボディ（2f = F2 など 80Hz 台）: スマホスピーカーで「低い！厚い！」と聴こえる主層
+      osc(f * 2, t, dur, { wave: getPulse(0.25), vol: vol * 1.15, attack: 0.002, lowpass: 1000 });
+      // 3倍音の短い噛み（ノコギリ的なアタック）
+      osc(f * 3, t, dur * 0.50, { type: 'sawtooth', vol: vol * 0.28, attack: 0.002, lowpass: 1400 });
+      return;
+    }
+    if (typ === 'harmfat') {
+      const dur = full * 0.85, vol = tr.vol;
+      osc(n.f, t, dur, { type: 'square', vol, attack: 0.004, lowpass: 3200 });
+      if (n.f >= 120) osc(n.f * 0.5, t, dur, { type: 'square', vol: vol * 0.32, attack: 0.005, lowpass: 1100 });
+      return;
+    }
+    tone(n.f, t, full * 0.9, typ, tr.vol);
   }
   function schedule() {
     if (!ctx || !seq) return;
@@ -52,7 +124,7 @@ const Audio8 = (() => {
       const beat = 60 / seq.tempo / 2;
       for (const tr of seq.tracks) {
         const pos = step % tr.total; let acc = 0;
-        for (const n of tr.notes) { if (acc === pos) { if (tr.type === 'drum') { if (n.d) drum(n.d, nextT, tr.vol); } else tone(n.f, nextT, n.len * beat * 0.9, tr.type, tr.vol); break; } acc += n.len; if (acc > pos) break; }
+        for (const n of tr.notes) { if (acc === pos) { voice(n, nextT, beat, tr); break; } acc += n.len; if (acc > pos) break; }
       }
       nextT += beat; step++;
     }
@@ -61,10 +133,10 @@ const Audio8 = (() => {
     if (cur === name) return; cur = name; stopSeq();
     if (!name || !DATA.bgm[name] || !ctx) return;
     const b = DATA.bgm[name];
-    const mk = (s, type, vol) => { const notes = parse(s); return { notes, total: notes.reduce((a, n) => a + n.len, 0), type, vol }; };
-    seq = { tempo: b.tempo, tracks: [mk(b.lead, 'square', 0.22), mk(b.bass, 'triangle', 0.5)] };
-    if (b.harm) seq.tracks.push(mk(b.harm, 'square', 0.09)); // 任意: ハモリ・対旋律（小さめの矩形波）
-    if (b.drum) { const d = parseDrum(b.drum); seq.tracks.push({ notes: d, total: d.length, type: 'drum', vol: 0.12 }); } // 任意: ノイズドラム
+    const mk = (s, type, vol, voiceName) => { const notes = parse(s); return { notes, total: notes.reduce((a, n) => a + n.len, 0), type, vol, voice: voiceName || type }; };
+    seq = { tempo: b.tempo, tracks: [mk(b.lead, b.leadVoice || 'square', b.leadVol ?? 0.22, b.leadVoice), mk(b.bass, b.bassVoice || 'triangle', b.bassVol ?? 0.5, b.bassVoice)] };
+    if (b.harm) seq.tracks.push(mk(b.harm, b.harmVoice || 'square', b.harmVol ?? 0.09, b.harmVoice));
+    if (b.drum) { const d = parseDrum(b.drum); seq.tracks.push({ notes: d, total: d.length, type: 'drum', voice: b.drumVoice || 'drum', vol: b.drumVol ?? 0.12 }); }
     step = 0; nextT = ctx.currentTime + 0.05; timer = setInterval(schedule, 60); schedule();
   }
   function stopSeq() { if (timer) clearInterval(timer); timer = null; seq = null; }
