@@ -1,34 +1,67 @@
 // ===== タイトル・なまえ入力・オープニング・エンディング・メインループ =====
 'use strict';
 const Title = {
-  sel: 0, t: 0,
-  enter() { Game.mode = 'title'; this.sel = loadSave() ? 1 : 0; this.t = 0; Audio8.play('title'); },
+  sel: 0, t: 0, art: null,
+  // タイトルCG（読みこみ失敗・オフライン未キャッシュ時は 従来の コード描画タイトルに 自動で もどる）
+  loadArt() {
+    const a = DATA.title.art; if (!a || this.art) return;
+    const im = new Image(); im.onload = () => { im.ok = true; }; im.onerror = () => { im.ok = false; }; im.src = a.src; this.art = im;
+  },
+  get artReady() { return !!(this.art && this.art.ok); },
+  enabled(i) { return i !== 1 || !!loadSave(); },
+  enter() { Game.mode = 'title'; this.loadArt(); CG.preload(DATA.introScenes); this.sel = loadSave() ? 1 : 0; this.t = 0; Audio8.play('title'); },
   update() {
     this.t++;
     const b = Input.take(); if (!b) return;
-    const has = !!loadSave();
-    if (b === 'up' || b === 'down') { if (has) { this.sel ^= 1; Audio8.sfx('cursor'); } }
+    const n = DATA.title.items.length;
+    if (b === 'up' || b === 'down') {
+      let s = this.sel; for (let k = 0; k < n; k++) { s = (s + (b === 'up' ? n - 1 : 1)) % n; if (this.enabled(s)) break; }
+      if (s !== this.sel) { this.sel = s; Audio8.sfx('cursor'); }
+    }
     if (b === 'A' || b === 'start') {
+      if (!this.enabled(this.sel)) { Audio8.sfx('bump'); return; }
       Audio8.sfx('ok');
-      if (this.sel === 1 && has) runScript(() => continueGame());
-      else runScript(() => startNew());
+      if (this.sel === 0) runScript(() => startNew());
+      else if (this.sel === 1) runScript(() => continueGame());
+      else runScript(() => Settings.run());
     }
     if (b === 'select') toggleMute();
   },
+  drawMenu(x, y, w, h, rowH) {
+    drawWin(x, y, w, h);
+    DATA.title.items.forEach((it, i) => drawText(it, x + 12, y + 4 + i * rowH, this.enabled(i) ? 3 : 2));
+    if (!Game.busy) ctx.drawImage(SPR.cursor, x + 5, y + 4 + this.sel * rowH);
+  },
   draw() {
+    if (this.artReady) {
+      // 背景の CG は CSS（#screen.titleArt）で 2倍精細に 表示。キャンバスは 透明にして 実UIだけ 描く。
+      ctx.clearRect(0, 0, W, H);
+      const m = DATA.title.art.menu; this.drawMenu(m.x, m.y, m.w, m.h, m.rowH);
+      if (Audio8.muted) { drawWin(112, 0, 48, 16); drawText('おと：オフ', 115, 4, 2); }
+      return;
+    }
     fillScreen(0);
-    // 背景の山なみ
+    // 予備: コード描画の タイトル（CG が 読めないとき）
     ctx.fillStyle = PAL[1]; for (let x = 0; x < W; x++) { const h = 14 + Math.round(6 * Math.sin(x / 13) + 4 * Math.sin(x / 5.3)); ctx.fillRect(x, 96 - h, 1, h); }
     ctx.fillStyle = PAL[2]; ctx.fillRect(0, 96, W, 2);
     ctx.drawImage(SPR.sword, 72, 44);
-    // タイトルロゴ（半角は 3倍、全角が まじるときは 2倍 に自動で切りかえ）
     const t1 = DATA.title.main, sc = textW(t1) * 3 <= 150 ? 3 : 2, tx = Math.round(80 - textW(t1) * sc / 2);
     drawText(t1, tx + 1, 11, 2, sc); drawText(t1, tx, 10, 3, sc);
     const t2 = DATA.title.sub; drawText(t2, Math.round(80 - textW(t2) / 2), 34, 3);
-    const has = !!loadSave();
-    drawText('はじめから', 56, 106, 3); drawText('つづきから', 56, 118, has ? 3 : 1);
-    if (!Game.busy) ctx.drawImage(SPR.cursor, 48, 106 + this.sel * 12);
-    drawText('2026 KOSABURO   ' + (Audio8.muted ? 'おと：オフ' : ''), 4, 134, 2);
+    this.drawMenu(48, 100, 64, 38, 10);
+    drawText('2026 KOSABURO   ' + (Audio8.muted ? 'おと：オフ' : ''), 4, 138 - 4, 2);
+  },
+};
+// ---------- せってい（最小実装: おとの オン/オフ のみ。ほかの項目は 段階2以降） ----------
+const Settings = {
+  async run() {
+    let sel = 0;
+    for (;;) {
+      const i = await menu({ items: [{ label: 'おと', right: Audio8.muted ? 'オフ' : 'オン' }, 'もどる'], x: 40, y: 40, w: 80, title: 'せってい', sel });
+      if (i < 0 || i === 1) return;
+      sel = i; Audio8.setMute(!Audio8.muted);
+      if (!Audio8.muted) Audio8.play('title');
+    }
   },
 };
 
@@ -106,17 +139,27 @@ const Prologue = {
       this.scene = sc; Audio8.play(sc.bgm || null); Input.clear();
       await fadeIn();
       if (sc.sfx) Audio8.sfx(sc.sfx);
-      await say(sc.text);
+      if (sc.flash) { this.flash = 18; } // 事故の 直後: 明るい色が 1回 ひろがって すっと 消える（点滅なし）
+      await wait(40); Input.clear(); // セリフ窓を出す前に 絵だけを 見せる
+      await say(sc.text, this.sayOpts());
       if (sc.select === 'cheat') {
         await CheatSelect.run();
         const ch = DATA.cheats[Game.S.cheat.id];
-        if (sc.after) await say(sc.after.map(l => l.replace(/\{cheat\}/g, ch.name)));
+        if (sc.after) await say(sc.after.map(l => l.replace(/\{cheat\}/g, ch.name)), this.sayOpts());
       }
       await fadeOut();
     }
     this.scene = null;
   },
-  draw() { fillScreen(3); if (this.scene) CG.draw(this.scene, 0, 0); },
+  flash: 0,
+  get artReady() { return !!(this.scene && CG.ready(this.scene)); },
+  // 全画面CGのときは 2行窓（下 32px）で 絵を なるべく かくさない。予備CG（160x96）のときは 従来の 3行窓。
+  sayOpts() { return this.artReady ? { lines: 2, y: H - 32 } : {}; },
+  draw() {
+    if (this.artReady) ctx.clearRect(0, 0, W, H); // 絵は CSS 背景（#screen.cgArt）に 320x288 で 表示
+    else { fillScreen(3); if (this.scene) CG.draw(this.scene, 0, 0); }
+    if (this.flash > 0) { ctx.globalAlpha = Math.min(1, this.flash / 12); ctx.fillStyle = PAL[0]; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; this.flash--; }
+  },
 };
 // ---------- 女神の恩恵えらび（3つ から 1つ） ----------
 const CheatSelect = {
@@ -208,6 +251,12 @@ function step() {
   if (toastT > 0) toastT--;
 }
 function render() {
+  const titleArt = Game.mode === 'title' && Title.artReady;
+  if (screen.classList.contains('titleArt') !== titleArt) screen.classList.toggle('titleArt', titleArt);
+  const cg = Game.mode === 'prologue' && Prologue.artReady ? Prologue.scene.img : '';
+  if (screen.classList.contains('cgArt') !== !!cg) screen.classList.toggle('cgArt', !!cg);
+  const art = titleArt ? DATA.title.art.src : cg, layer = document.getElementById('screenArt');
+  if (layer && (layer.dataset.src || '') !== art) { layer.dataset.src = art; layer.style.backgroundImage = art ? `url(${art})` : ''; layer.style.backgroundColor = cg ? PAL[3] : ''; }
   if (Game.mode === 'title') Title.draw();
   else if (Game.mode === 'field') fieldDraw();
   else if (Game.mode === 'battle' && Battle.B) Battle.draw();
@@ -227,7 +276,7 @@ window.__test = {
     const S = Game.S, p = Game.p;
     return { mode: Game.mode, busy: Game.busy, ui: UI.stack.length, map: Game.mapId, x: p && p.x, y: p && p.y, dir: p && p.dir, moving: p && p.moving,
       S: S && JSON.parse(JSON.stringify(S)), atk: S && P.atk(), def: S && P.def(), agi: S && P.agi(), maxhp: S && P.maxhp(),
-      scene: Prologue.scene && Prologue.scene.id,
+      scene: Prologue.scene && Prologue.scene.id, sceneArt: Prologue.artReady, cgBg: (document.getElementById('screenArt') || screen).style.backgroundImage, titleArt: Title.artReady, titleSel: Title.sel,
       mag: S && P.mag(), luk: S && P.luk(), maxLv: S && P.maxLv(),
       battle: Battle.B && { id: Battle.B.id, name: Battle.B.m.name, hp: Battle.B.hp, defend: !!Battle.B.defend, log: Battle.B.log.slice() },
       msg: Game.lastMsg && UI.stack.includes(Game.lastMsg) ? Game.lastMsg.pages.flat().join('/') : null,

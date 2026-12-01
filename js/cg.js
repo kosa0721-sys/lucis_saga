@@ -14,6 +14,8 @@ const CG = {
       im.src = sc.img; this.imgs[sc.img] = im;
     });
   },
+  // 外部画像（全画面 320x288）が 読めているか
+  ready(sc) { const im = sc && sc.img && this.imgs[sc.img]; return !!(im && im.ok); },
   get(sc) {
     if (!sc) return null;
     const im = sc.img && this.imgs[sc.img];

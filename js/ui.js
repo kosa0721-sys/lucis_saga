@@ -16,7 +16,8 @@ function fmt(s) { return String(s).replace(/\{name\}/g, Game.S ? Game.S.name : '
 function say(lines, opts = {}) {
   if (!Array.isArray(lines)) lines = [lines];
   const all = []; lines.forEach(l => all.push(...wrapText(fmt(l))));
-  const pages = []; for (let i = 0; i < all.length; i += 3) pages.push(all.slice(i, i + 3));
+  const L = opts.lines || 3, hh = L === 3 ? 48 : L * 12 + 8, py = L === 3 ? 8 : 5; // lines: 1ページの行数（オープニングは 2行窓）
+  const pages = []; for (let i = 0; i < all.length; i += L) pages.push(all.slice(i, i + L));
   return new Promise(res => {
     const w = { pages, page: 0, shown: 0, blink: 0, keep: opts.keep, y: opts.y ?? 96,
       total() { return this.pages[this.page].join('').length; },
@@ -36,10 +37,10 @@ function say(lines, opts = {}) {
         }
       },
       draw() {
-        drawWin(0, this.y, W, 48);
+        drawWin(0, this.y, W, hh);
         let n = this.shown;
-        this.pages[this.page].forEach((ln, i) => { const part = [...ln].slice(0, Math.max(0, n)).join(''); n -= [...ln].length; drawText(part, 8, this.y + 8 + i * 12); });
-        if (this.update && this.shown >= this.total() && (this.blink >> 4) % 2 === 0) drawText('▼', 144, this.y + 36);
+        this.pages[this.page].forEach((ln, i) => { const part = [...ln].slice(0, Math.max(0, n)).join(''); n -= [...ln].length; drawText(part, 8, this.y + py + i * 12); });
+        if (this.update && this.shown >= this.total() && (this.blink >> 4) % 2 === 0) drawText('▼', 144, this.y + hh - 12);
       } };
     if (opts.shake) Game.shake = 16; // ゆっくり小さく揺れるだけ（点滅なし）
     Game.lastMsg = w;

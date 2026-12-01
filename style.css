@@ -13,7 +13,10 @@ body{font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-ser
 .bezelMid{display:flex;align-items:center;gap:10px}
 .led{position:absolute;left:12px;top:5px;display:flex;align-items:center;gap:3px;color:#b9bac4;font-size:6px}
 .led i{width:7px;height:7px;border-radius:50%;background:#e8203a;box-shadow:0 0 6px #ff4058}
-#screen{display:block;image-rendering:pixelated;image-rendering:crisp-edges;background:#f4f4f4;width:320px;height:288px}
+#screen{display:block;image-rendering:pixelated;image-rendering:crisp-edges;background:#9bbc0f;width:320px;height:288px}
+/* タイトルCG・オープニングCG（320x288 緑4階調）は キャンバスの うしろの #screenArt に 背景として 敷き、キャンバスは 透明にして 実UIだけ 描く */
+#screenArt{line-height:0;background:#9bbc0f 0 0/100% 100% no-repeat;image-rendering:pixelated;image-rendering:crisp-edges}
+#screen.titleArt,#screen.cgArt{background:transparent}
 .brand{align-self:flex-start;margin:6px 0 0 calc(50% - var(--sw,320px)/2 - 10px);color:#2a2f7a;font-style:italic;display:flex;align-items:baseline;gap:6px}
 .brand b{font-size:15px;letter-spacing:.04em}
 .brand span{font-size:10px;font-weight:700;color:#2a2f7a;opacity:.8}

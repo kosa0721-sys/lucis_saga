@@ -1,6 +1,6 @@
 // ===== ドット絵（すべてコードで生成） =====
 'use strict';
-const PAL = ['#f4f4f4', '#a8a8a8', '#545454', '#141414']; // LUCIS SAGA: 白黒グレー4階調（0:いちばん明るい → 3:いちばん暗い）
+const PAL = ['#9bbc0f', '#8bac0f', '#306230', '#0f380f']; // LUCIS SAGA: ドットクエスト（gb_rpg）と同じ 緑4階調（0:いちばん明るい → 3:いちばん暗い）
 const PAL_RGB = PAL.map(h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]);
 const SPR = {};
 
