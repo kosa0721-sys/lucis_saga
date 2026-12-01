@@ -1,53 +1,63 @@
+/* ===== LUCIS SAGA スマホUI（ファンタジー・魔導書調）  基準: Lumen #m1t1zj / mobile_ui_approved.png（参考のみ・画像は使わない） ===== */
+:root{--g0:#06140d;--g1:#0b1f14;--g2:#123222;--g3:#1d4a31;--gold:#d4a640;--gold-l:#fbe7a1;--gold-d:#8a5f17;--emer:#1fbf74;--amber:#e3a13a}
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;background:#c9c6bd;overflow:hidden;overscroll-behavior:none}
-body{font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}
-#body{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;
-  padding:calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 6px) calc(env(safe-area-inset-bottom) + 8px) calc(env(safe-area-inset-left) + 6px);
-  background:linear-gradient(180deg,#d4d1c8,#c2bfb5);max-width:560px;margin:0 auto}
-#screenWrap{display:flex;flex-direction:column;align-items:center;width:100%}
-#bezel{position:relative;background:#5d5f6c;border-radius:10px 10px 38px 10px;padding:8px 10px 16px;box-shadow:inset 0 2px 0 rgba(255,255,255,.12),0 2px 0 rgba(0,0,0,.15)}
-.bezelTop{padding-left:44px;display:flex;align-items:center;gap:6px;height:12px;margin-bottom:6px;color:#b9bac4;font-size:8px;letter-spacing:.06em;white-space:nowrap}
-.bezelTop .line{flex:1;height:2px;background:linear-gradient(#8b1d4f 0 50%,#2a2f7a 50% 100%);min-width:10px}
-.bezelTop .line.short{flex:0 0 18px}
-.bezelLbl{font-size:7px}
-.bezelMid{display:flex;align-items:center;gap:10px}
-.led{position:absolute;left:12px;top:5px;display:flex;align-items:center;gap:3px;color:#b9bac4;font-size:6px}
-.led i{width:7px;height:7px;border-radius:50%;background:#e8203a;box-shadow:0 0 6px #ff4058}
+html,body{height:100%;background:var(--g0);overflow:hidden;overscroll-behavior:none}
+body{font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none;color:var(--gold-l)}
+#body{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;max-width:640px;margin:0 auto;overflow:hidden;
+  padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 12px);
+  background:radial-gradient(120% 60% at 50% 0%,#1d4a31 0%,rgba(18,50,34,.0) 60%),radial-gradient(90% 50% at 50% 100%,#17402a 0%,rgba(0,0,0,0) 70%),
+    repeating-linear-gradient(115deg,rgba(255,255,255,.012) 0 2px,rgba(0,0,0,.02) 2px 5px),linear-gradient(180deg,var(--g1),var(--g0))}
+/* 外枠（金の 二重線 ＋ 四隅の 飾り）・背景の 魔法陣 */
+#frame{position:absolute;inset:4px;pointer-events:none;border:1.5px solid rgba(212,166,64,.55);border-radius:14px;box-shadow:inset 0 0 0 4px rgba(6,20,13,.9),inset 0 0 0 5px rgba(212,166,64,.25),inset 0 0 40px rgba(0,0,0,.55)}
+#frame .corner{position:absolute;width:34px;height:34px}
+#frame .tl{left:-2px;top:-2px}#frame .tr{right:-2px;top:-2px;transform:scaleX(-1)}#frame .bl{left:-2px;bottom:-2px;transform:scaleY(-1)}#frame .br{right:-2px;bottom:-2px;transform:scale(-1)}
+#circle{position:absolute;left:50%;bottom:4%;width:min(92%,420px);transform:translateX(-50%);opacity:.9}
+/* ロゴ */
+#logo{position:relative;text-align:center;line-height:1;flex:none;margin-bottom:12px}
+#logo h1{font-family:"Cinzel","Trajan Pro","Palatino Linotype","Book Antiqua",Georgia,"Times New Roman",serif;font-weight:700;font-size:clamp(22px,7.4vw,36px);letter-spacing:.08em;
+  background:linear-gradient(180deg,#fff3c4 0%,#f0cf6e 40%,#b07d22 62%,#f6dc8a 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #3b2a07) drop-shadow(0 0 8px rgba(240,207,110,.25))}
+#logo .ruby{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:3px;font-size:10px;letter-spacing:.3em;color:#e9cf86}
+#logo .ruby i{display:block;width:44px;height:1px;background:linear-gradient(90deg,transparent,var(--gold),transparent)}
+/* 画面（魔導書の 金縁フレーム） */
+#screenWrap{display:flex;flex-direction:column;align-items:center;width:100%;flex:none}
+#tome{position:relative;padding:7px;border-radius:6px;background:linear-gradient(145deg,#f6dc8a,#b07d22 35%,#6e4a10 55%,#e8c36a 80%,#8a5f17);
+  box-shadow:0 0 0 1px #3b2a07,0 6px 18px rgba(0,0,0,.6),0 0 22px rgba(46,224,138,.12)}
+#tome::before{content:"";position:absolute;inset:3px;border:1px solid rgba(59,42,7,.7);border-radius:4px;pointer-events:none}
+#tome .gem{position:absolute;left:50%;top:-9px;width:18px;height:18px;transform:translateX(-50%);filter:drop-shadow(0 0 4px rgba(46,224,138,.8))}
 #screen{display:block;image-rendering:pixelated;image-rendering:crisp-edges;background:#9bbc0f;width:320px;height:288px}
 /* タイトルCG・オープニングCG（320x288 緑4階調）は キャンバスの うしろの #screenArt に 背景として 敷き、キャンバスは 透明にして 実UIだけ 描く */
-#screenArt{line-height:0;background:#9bbc0f 0 0/100% 100% no-repeat;image-rendering:pixelated;image-rendering:crisp-edges}
+#screenArt{line-height:0;background:#9bbc0f 0 0/100% 100% no-repeat;image-rendering:pixelated;image-rendering:crisp-edges;box-shadow:inset 0 0 0 1px #0f380f}
 #screen.titleArt,#screen.cgArt{background:transparent}
-.brand{align-self:flex-start;margin:6px 0 0 calc(50% - var(--sw,320px)/2 - 10px);color:#2a2f7a;font-style:italic;display:flex;align-items:baseline;gap:6px}
-.brand b{font-size:15px;letter-spacing:.04em}
-.brand span{font-size:10px;font-weight:700;color:#2a2f7a;opacity:.8}
-#controls{position:relative;width:100%;max-width:400px;flex:1;max-height:380px;min-height:220px;display:grid;
-  grid-template-columns:1fr 1fr;grid-template-rows:1fr auto;align-items:center}
-#dpad{position:relative;width:132px;height:132px;justify-self:center;touch-action:none}
-#dpad .h,#dpad .v{position:absolute;background:#26272c;border-radius:6px;box-shadow:0 3px 0 #111,inset 0 1px 0 rgba(255,255,255,.12)}
-#dpad .h{left:0;right:0;top:44px;height:44px}
-#dpad .v{top:0;bottom:0;left:44px;width:44px}
-#dpad .c{position:absolute;left:56px;top:56px;width:20px;height:20px;border-radius:50%;background:radial-gradient(#1b1c20,#2d2e33)}
-#dpad .ar{position:absolute;width:0;height:0;border:6px solid transparent;opacity:.35}
-#dpad .u{left:60px;top:8px;border-bottom-color:#888}
-#dpad .d{left:60px;bottom:8px;border-top-color:#888}
-#dpad .l{top:60px;left:8px;border-right-color:#888}
-#dpad .r{top:60px;right:8px;border-left-color:#888}
-#dpad[data-dir="up"] .v{transform:perspective(200px) rotateX(8deg)}
-#dpad[data-dir="down"] .v{transform:perspective(200px) rotateX(-8deg)}
-#dpad[data-dir="left"] .h{transform:perspective(200px) rotateY(-8deg)}
-#dpad[data-dir="right"] .h{transform:perspective(200px) rotateY(8deg)}
-#ab{position:relative;width:150px;height:110px;justify-self:center;transform:rotate(-25deg)}
-.btnWrap{position:absolute;display:flex;flex-direction:column;align-items:center;gap:4px}
-.btnWrap.b{left:0;top:30px}.btnWrap.a{right:0;top:30px}
-.btnWrap button{width:60px;height:60px;border-radius:50%;border:none;background:radial-gradient(circle at 40% 35%,#c23a72,#9a2257 60%,#7d1945);box-shadow:0 4px 0 #5a0f30;touch-action:none;cursor:pointer}
-.btnWrap button.on,.pill button.on{transform:translateY(3px);box-shadow:0 1px 0 #5a0f30}
-.btnWrap label{font-weight:800;font-size:14px;color:#2a2f7a;letter-spacing:.05em}
-#ss{grid-column:1/3;display:flex;justify-content:center;gap:26px;padding-bottom:8px;transform:translateX(-14px)}
-.pill{display:flex;flex-direction:column;align-items:center;gap:5px;transform:rotate(-25deg)}
-.pill button{width:54px;height:14px;border-radius:8px;border:none;background:#8e8e98;box-shadow:0 2px 0 #55555e;touch-action:none;cursor:pointer;position:relative}
-.pill button::before{content:"";position:absolute;inset:-14px -6px}
-.pill label{font-size:9px;font-weight:800;color:#2a2f7a;letter-spacing:.08em}
-#speaker{position:absolute;right:6px;bottom:6px;display:flex;gap:6px;transform:rotate(-25deg)}
-#speaker i{display:block;width:5px;height:42px;border-radius:3px;background:#a7a49b;box-shadow:inset 0 2px 2px rgba(0,0,0,.25)}
-@media (max-height:700px){#dpad{transform:scale(.88)}#ab{transform:rotate(-25deg) scale(.88)}#speaker{display:none}#controls{min-height:190px}}
-@media (min-width:700px) and (min-height:700px){#body{border-radius:14px 14px 60px 14px;margin:20px auto;inset:auto;position:relative;height:calc(100% - 40px);max-height:900px;box-shadow:0 10px 40px rgba(0,0,0,.25)}}
+/* 操作部 */
+#controls{position:relative;width:100%;max-width:420px;flex:1;min-height:210px;max-height:360px;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr auto;align-items:center;padding-top:6px}
+/* 方向: 独立した 4つの ルーン盾ボタン（ひし形・金縁）。中心は 飾りの 星。指を すべらせても 方向が かわる */
+#dpad{position:relative;width:156px;height:156px;justify-self:center;touch-action:none}
+#dpad .dir{position:absolute;width:54px;height:54px;border:none;padding:0;cursor:pointer;touch-action:none;
+  clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);background:linear-gradient(145deg,#f6dc8a,#b07d22 45%,#6e4a10)}
+#dpad .dir::before{content:"";position:absolute;inset:3px;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);background:radial-gradient(circle at 50% 35%,#2c6b49,#123222 70%,#0b1f14)}
+#dpad .dir svg{position:absolute;left:15px;top:15px;width:24px;height:24px;fill:#f0cf6e;filter:drop-shadow(0 1px 0 #000)}
+#dpad .u{left:51px;top:0}#dpad .d{left:51px;bottom:0}#dpad .l{left:0;top:51px}#dpad .r{right:0;top:51px}
+#dpad .hub{position:absolute;left:66px;top:66px;width:24px;height:24px;pointer-events:none;opacity:.9}
+#dpad[data-dir="up"] .u,#dpad[data-dir="down"] .d,#dpad[data-dir="left"] .l,#dpad[data-dir="right"] .r{transform:scale(.92);filter:brightness(1.35) drop-shadow(0 0 8px rgba(46,224,138,.9))}
+#dpad[data-dir="up"] .u::before,#dpad[data-dir="down"] .d::before,#dpad[data-dir="left"] .l::before,#dpad[data-dir="right"] .r::before{background:radial-gradient(circle at 50% 40%,#5fe8a6,#1fbf74 55%,#0d6a3e)}
+/* A / B: 八角形の 宝石メダリオン（A=エメラルド・B=アンバー）。B が 左下・A が 右上 の 配置は そのまま */
+#ab{position:relative;width:170px;height:130px;justify-self:center}
+.btnWrap{position:absolute}
+.btnWrap.b{left:0;top:42px}.btnWrap.a{right:0;top:6px}
+.btnWrap button{position:relative;width:72px;height:72px;border:none;padding:0;cursor:pointer;touch-action:none;
+  clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%);background:linear-gradient(145deg,#fbe7a1,#b07d22 40%,#5a3c0c 70%,#d4a640)}
+.btnWrap button::before{content:"";position:absolute;inset:5px;clip-path:inherit}
+.btnWrap.a button::before{background:radial-gradient(circle at 38% 30%,#b9ffd9 0,#2ee08a 18%,#0f9a58 52%,#064a2a 100%)}
+.btnWrap.b button::before{background:radial-gradient(circle at 38% 30%,#fff1c9 0,#f2b84b 20%,#b86d12 55%,#5b3104 100%)}
+.btnWrap button span{position:relative;font:700 22px/72px Georgia,"Times New Roman",serif;color:#fff8dc;text-shadow:0 2px 2px rgba(0,0,0,.6)}
+.btnWrap button.on{transform:scale(.9);filter:brightness(1.3) drop-shadow(0 0 10px rgba(251,231,161,.9))}
+/* SELECT / START: 金縁の 小さな 石版 */
+#ss{grid-column:1/3;display:flex;justify-content:center;gap:28px;padding:4px 0 6px}
+.pill button{position:relative;min-width:84px;height:30px;padding:0 12px;border-radius:15px;border:1.5px solid var(--gold);cursor:pointer;touch-action:none;
+  background:linear-gradient(180deg,#1d4a31,#0b1f14);box-shadow:0 0 0 1px #3b2a07,inset 0 1px 0 rgba(251,231,161,.25)}
+.pill button::before{content:"";position:absolute;inset:-8px -4px}
+.pill button span{font:700 11px/1 Georgia,"Times New Roman",serif;letter-spacing:.14em;color:#f0cf6e}
+.pill button.on{transform:translateY(2px);background:linear-gradient(180deg,#2c6b49,#123222);box-shadow:0 0 10px rgba(240,207,110,.6)}
+@media (min-height:800px) and (max-width:699px){#dpad,#ab{transform:scale(1.15)}}
+@media (max-height:760px){#dpad{transform:scale(.86)}#ab{transform:scale(.86)}#controls{min-height:180px}#logo h1{font-size:22px}#logo .ruby{display:none}}
+@media (min-width:700px) and (min-height:600px){#body{position:relative;inset:auto;margin:12px auto;height:calc(100% - 24px);max-height:980px;border-radius:18px;box-shadow:0 10px 40px rgba(0,0,0,.6)}#controls{min-height:190px}}

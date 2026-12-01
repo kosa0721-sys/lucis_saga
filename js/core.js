@@ -100,7 +100,7 @@ function bindPad() {
   // 十字キー（指をすべらせて方向を変えられる）
   const pad = document.getElementById('dpad');
   let pid = null, curDir = null;
-  const setDir = d => { if (d === curDir) return; if (curDir) Input.release(curDir); curDir = d; if (d) Input.press(d); pad.dataset.dir = d || ''; };
+  const setDir = d => { if (d === curDir) return; if (curDir) Input.release(curDir); curDir = d; if (d) Input.press(d); pad.dataset.dir = d || ''; pad.querySelectorAll('[data-dir-btn]').forEach(el => el.classList.toggle('on', el.dataset.dirBtn === d)); };
   const calc = e => {
     const r = pad.getBoundingClientRect(), x = e.clientX - (r.left + r.width / 2), y = e.clientY - (r.top + r.height / 2);
     if (Math.hypot(x, y) < r.width * 0.1) return curDir; return Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up');
@@ -119,7 +119,9 @@ function bindPad() {
 function resize() {
   const dpr = window.devicePixelRatio || 1;
   const wrap = document.getElementById('screenWrap');
-  const maxW = Math.min(window.innerWidth - 32, 520), maxH = Math.max(window.innerHeight * 0.5 - 40, 200);
+  // 縦画面では ロゴ（約50px）と 操作部（約240px）を のこして 画面を 最大に。金縁フレーム（14px）と 余白も さしひく
+  const body = document.getElementById('body'), bw = Math.min(window.innerWidth, body ? body.clientWidth || window.innerWidth : window.innerWidth);
+  const maxW = Math.min(bw - 24 - 14, 620), maxH = Math.max(window.innerHeight - (window.innerHeight < 760 ? 300 : 330), 160);
   let k = Math.floor(Math.min(maxW / W, maxH / H) * dpr); // 実ピクセルでの倍率
   if (k < 1) k = 1;
   const cssW = W * k / dpr, cssH = H * k / dpr;

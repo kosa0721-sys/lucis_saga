@@ -1,5 +1,5 @@
-const CACHE_NAME = 'lucis-saga-v2';
-const V = '?v=2';
+const CACHE_NAME = 'lucis-saga-v3';
+const V = '?v=3';
 const ASSETS = ['./', './index.html', './style.css' + V, './manifest.json',
   ...['font', 'sprites', 'data', 'cg', 'audio', 'core', 'ui', 'game', 'battle', 'main'].map(n => `./js/${n}.js${V}`),
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-192.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-48.png', './assets/title_320.png' + V, './assets/opening/01_overtime_320.png' + V, './assets/opening/02_truck_accident_320.png' + V, './assets/opening/03_goddess_320.png' + V, './assets/opening/04_reincarnation_320.png' + V];
