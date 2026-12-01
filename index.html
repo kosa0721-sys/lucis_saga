@@ -13,51 +13,44 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/favicon-48.png" sizes="48x48">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <div id="body">
+  <div id="shell">
+    <h1 class="sr">LUCIS SAGA ルーチス・サーガ</h1>
+    <div id="screenWrap"><div id="tome"><div id="screenArt"><canvas id="screen" width="160" height="144"></canvas></div></div></div>
+    <div id="corners" aria-hidden="true"></div>
+    <div id="controls">
+      <svg id="aura" viewBox="0 0 841 520" aria-hidden="true"><defs><radialGradient id="ag"><stop offset="0" stop-color="#2ee08a" stop-opacity=".16"/><stop offset="1" stop-color="#2ee08a" stop-opacity="0"/></radialGradient></defs>
+        <ellipse cx="196" cy="208" rx="190" ry="190" fill="url(#ag)"/><ellipse cx="605" cy="198" rx="220" ry="170" fill="url(#ag)"/>
+        <g fill="none" stroke="#d4a640" stroke-opacity=".22"><circle cx="196" cy="208" r="168"/><circle cx="196" cy="208" r="150" stroke-dasharray="3 7"/><path d="M196 40l146 252H50z" stroke-opacity=".12"/><path d="M196 376L50 124h292z" stroke-opacity=".12"/></g></svg>
+      <div id="dpad" aria-label="方向ボタン" data-dir="">
+        <button class="dir u" data-dir-btn="up" aria-label="うえ" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M12 5l7 10H5z"/></svg></button>
+        <button class="dir l" data-dir-btn="left" aria-label="ひだり" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M5 12l10-7v14z"/></svg></button>
+        <button class="dir r" data-dir-btn="right" aria-label="みぎ" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M19 12L9 19V5z"/></svg></button>
+        <button class="dir d" data-dir-btn="down" aria-label="した" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M12 19L5 9h14z"/></svg></button>
+        <svg class="hub" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1l2.6 8.4L23 12l-8.4 2.6L12 23l-2.6-8.4L1 12l8.4-2.6z" fill="url(#gold)"/><circle cx="12" cy="12" r="2.2" fill="#2ee08a"/></svg>
+      </div>
+      <div class="btnWrap b"><button data-btn="B" aria-label="B"><i></i></button></div>
+      <div class="btnWrap a"><button data-btn="A" aria-label="A"><i></i></button></div>
+      <div class="pill sel"><button data-btn="select" aria-label="SELECT"><i></i></button></div>
+      <div class="pill sta"><button data-btn="start" aria-label="START"><i></i></button></div>
+    </div>
+  </div>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbe7a1"/><stop offset=".45" stop-color="#d4a640"/><stop offset="1" stop-color="#8a5f17"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1b8"/><stop offset=".45" stop-color="#d9a945"/><stop offset="1" stop-color="#7d5312"/></linearGradient>
   </defs></svg>
-  <div id="frame" aria-hidden="true"><svg class="corner tl" viewBox="0 0 40 40" aria-hidden="true"><path d="M2 38V14Q2 2 14 2H38" fill="none" stroke="url(#gold)" stroke-width="2.5"/><path d="M7 38V17Q7 7 17 7H38" fill="none" stroke="url(#gold)" stroke-width="1"/><path d="M12 12l4-8 4 8-4 8z" fill="url(#gold)"/></svg><svg class="corner tr" viewBox="0 0 40 40" aria-hidden="true"><path d="M2 38V14Q2 2 14 2H38" fill="none" stroke="url(#gold)" stroke-width="2.5"/><path d="M7 38V17Q7 7 17 7H38" fill="none" stroke="url(#gold)" stroke-width="1"/><path d="M12 12l4-8 4 8-4 8z" fill="url(#gold)"/></svg><svg class="corner bl" viewBox="0 0 40 40" aria-hidden="true"><path d="M2 38V14Q2 2 14 2H38" fill="none" stroke="url(#gold)" stroke-width="2.5"/><path d="M7 38V17Q7 7 17 7H38" fill="none" stroke="url(#gold)" stroke-width="1"/><path d="M12 12l4-8 4 8-4 8z" fill="url(#gold)"/></svg><svg class="corner br" viewBox="0 0 40 40" aria-hidden="true"><path d="M2 38V14Q2 2 14 2H38" fill="none" stroke="url(#gold)" stroke-width="2.5"/><path d="M7 38V17Q7 7 17 7H38" fill="none" stroke="url(#gold)" stroke-width="1"/><path d="M12 12l4-8 4 8-4 8z" fill="url(#gold)"/></svg><svg id="circle" viewBox="0 0 200 200"><g fill="none" stroke="#d4a640" stroke-opacity=".16"><circle cx="100" cy="100" r="96"/><circle cx="100" cy="100" r="82"/><circle cx="100" cy="100" r="50"/><path d="M100 4L183 148H17Z"/><path d="M100 196L17 52H183Z"/></g></svg></div>
-  <header id="logo">
-    <h1><span class="l1">LUCIS</span> <span class="l1">SAGA</span></h1>
-    <div class="ruby"><i></i><span>ルーチス・サーガ</span><i></i></div>
-  </header>
-  <div id="screenWrap">
-    <div id="tome">
-      <svg class="gem" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1l5 9-5 9-5-9z" fill="#2ee08a" stroke="url(#gold)" stroke-width="1.5"/></svg>
-      <div id="screenArt"><canvas id="screen" width="160" height="144"></canvas></div>
-    </div>
-  </div>
-  <div id="controls">
-    <div id="dpad" aria-label="方向ボタン" data-dir="">
-      <button class="dir u" data-dir-btn="up" aria-label="うえ" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M12 5l7 10H5z"/></svg></button>
-      <button class="dir l" data-dir-btn="left" aria-label="ひだり" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M5 12l10-7v14z"/></svg></button>
-      <button class="dir r" data-dir-btn="right" aria-label="みぎ" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M19 12L9 19V5z"/></svg></button>
-      <button class="dir d" data-dir-btn="down" aria-label="した" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M12 19L5 9h14z"/></svg></button>
-      <svg class="hub" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z" fill="url(#gold)"/></svg>
-    </div>
-    <div id="ab">
-      <div class="btnWrap b"><button data-btn="B" aria-label="B"><span>B</span></button></div>
-      <div class="btnWrap a"><button data-btn="A" aria-label="A"><span>A</span></button></div>
-    </div>
-    <div id="ss">
-      <div class="pill"><button data-btn="select" aria-label="SELECT"><span>SELECT</span></button></div>
-      <div class="pill"><button data-btn="start" aria-label="START"><span>START</span></button></div>
-    </div>
-  </div>
 </div>
-<script src="js/font.js?v=3"></script>
-<script src="js/sprites.js?v=3"></script>
-<script src="js/data.js?v=3"></script>
-<script src="js/cg.js?v=3"></script>
-<script src="js/audio.js?v=3"></script>
-<script src="js/core.js?v=3"></script>
-<script src="js/ui.js?v=3"></script>
-<script src="js/game.js?v=3"></script>
-<script src="js/battle.js?v=3"></script>
-<script src="js/main.js?v=3"></script>
+<script src="js/font.js?v=4"></script>
+<script src="js/sprites.js?v=4"></script>
+<script src="js/data.js?v=4"></script>
+<script src="js/cg.js?v=4"></script>
+<script src="js/audio.js?v=4"></script>
+<script src="js/core.js?v=4"></script>
+<script src="js/ui.js?v=4"></script>
+<script src="js/game.js?v=4"></script>
+<script src="js/battle.js?v=4"></script>
+<script src="js/main.js?v=4"></script>
 </body>
 </html>

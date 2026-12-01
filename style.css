@@ -1,63 +1,63 @@
-/* ===== LUCIS SAGA スマホUI（ファンタジー・魔導書調）  基準: Lumen #m1t1zj / mobile_ui_approved.png（参考のみ・画像は使わない） ===== */
-:root{--g0:#06140d;--g1:#0b1f14;--g2:#123222;--g3:#1d4a31;--gold:#d4a640;--gold-l:#fbe7a1;--gold-d:#8a5f17;--emer:#1fbf74;--amber:#e3a13a}
+/* ===== LUCIS SAGA スマホUI 案A: 参考画像（mobile_ui_approved.png）由来の シェル画像 ＋ 実ボタン =====
+   シェル画像 assets/ui_shell.webp は 841:1870。座標は すべて 原画（841x1870）の 単位 --u で 指定する */
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;background:var(--g0);overflow:hidden;overscroll-behavior:none}
-body{font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none;color:var(--gold-l)}
-#body{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;max-width:640px;margin:0 auto;overflow:hidden;
-  padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 12px);
-  background:radial-gradient(120% 60% at 50% 0%,#1d4a31 0%,rgba(18,50,34,.0) 60%),radial-gradient(90% 50% at 50% 100%,#17402a 0%,rgba(0,0,0,0) 70%),
-    repeating-linear-gradient(115deg,rgba(255,255,255,.012) 0 2px,rgba(0,0,0,.02) 2px 5px),linear-gradient(180deg,var(--g1),var(--g0))}
-/* 外枠（金の 二重線 ＋ 四隅の 飾り）・背景の 魔法陣 */
-#frame{position:absolute;inset:4px;pointer-events:none;border:1.5px solid rgba(212,166,64,.55);border-radius:14px;box-shadow:inset 0 0 0 4px rgba(6,20,13,.9),inset 0 0 0 5px rgba(212,166,64,.25),inset 0 0 40px rgba(0,0,0,.55)}
-#frame .corner{position:absolute;width:34px;height:34px}
-#frame .tl{left:-2px;top:-2px}#frame .tr{right:-2px;top:-2px;transform:scaleX(-1)}#frame .bl{left:-2px;bottom:-2px;transform:scaleY(-1)}#frame .br{right:-2px;bottom:-2px;transform:scale(-1)}
-#circle{position:absolute;left:50%;bottom:4%;width:min(92%,420px);transform:translateX(-50%);opacity:.9}
-/* ロゴ */
-#logo{position:relative;text-align:center;line-height:1;flex:none;margin-bottom:12px}
-#logo h1{font-family:"Cinzel","Trajan Pro","Palatino Linotype","Book Antiqua",Georgia,"Times New Roman",serif;font-weight:700;font-size:clamp(22px,7.4vw,36px);letter-spacing:.08em;
-  background:linear-gradient(180deg,#fff3c4 0%,#f0cf6e 40%,#b07d22 62%,#f6dc8a 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 2px 0 #3b2a07) drop-shadow(0 0 8px rgba(240,207,110,.25))}
-#logo .ruby{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:3px;font-size:10px;letter-spacing:.3em;color:#e9cf86}
-#logo .ruby i{display:block;width:44px;height:1px;background:linear-gradient(90deg,transparent,var(--gold),transparent)}
-/* 画面（魔導書の 金縁フレーム） */
-#screenWrap{display:flex;flex-direction:column;align-items:center;width:100%;flex:none}
-#tome{position:relative;padding:7px;border-radius:6px;background:linear-gradient(145deg,#f6dc8a,#b07d22 35%,#6e4a10 55%,#e8c36a 80%,#8a5f17);
-  box-shadow:0 0 0 1px #3b2a07,0 6px 18px rgba(0,0,0,.6),0 0 22px rgba(46,224,138,.12)}
-#tome::before{content:"";position:absolute;inset:3px;border:1px solid rgba(59,42,7,.7);border-radius:4px;pointer-events:none}
-#tome .gem{position:absolute;left:50%;top:-9px;width:18px;height:18px;transform:translateX(-50%);filter:drop-shadow(0 0 4px rgba(46,224,138,.8))}
+html,body{height:100%;background:#040d08;overflow:hidden;overscroll-behavior:none}
+body{font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#body{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(70% 60% at 50% 40%,#0f2c1c 0%,#06140d 60%,#030a06 100%)}
+#shell{position:relative;flex:none;width:min(100vw,calc(100dvh * 841 / 1870));aspect-ratio:841/1870;container-type:inline-size;
+  background:url(assets/ui_shell.webp?v=4) 0 0/100% 100% no-repeat;box-shadow:0 0 40px rgba(0,0,0,.7)}
+#shell>*{--u:calc(100cqw / 841)}
+/* 画面: 金枠の 内側（x47 y251 w749 h684）に ぴったり */
+#screenWrap{position:absolute;left:calc(47*var(--u));top:calc(251*var(--u));width:calc(749*var(--u));height:calc(684*var(--u));display:flex;align-items:center;justify-content:center}
+#tome{position:relative;box-shadow:0 0 0 1px #0f380f,0 0 calc(18*var(--u)) rgba(155,188,15,.25)}
 #screen{display:block;image-rendering:pixelated;image-rendering:crisp-edges;background:#9bbc0f;width:320px;height:288px}
 /* タイトルCG・オープニングCG（320x288 緑4階調）は キャンバスの うしろの #screenArt に 背景として 敷き、キャンバスは 透明にして 実UIだけ 描く */
-#screenArt{line-height:0;background:#9bbc0f 0 0/100% 100% no-repeat;image-rendering:pixelated;image-rendering:crisp-edges;box-shadow:inset 0 0 0 1px #0f380f}
+#screenArt{line-height:0;background:#9bbc0f 0 0/100% 100% no-repeat;image-rendering:pixelated;image-rendering:crisp-edges}
 #screen.titleArt,#screen.cgArt{background:transparent}
-/* 操作部 */
-#controls{position:relative;width:100%;max-width:420px;flex:1;min-height:210px;max-height:360px;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr auto;align-items:center;padding-top:6px}
-/* 方向: 独立した 4つの ルーン盾ボタン（ひし形・金縁）。中心は 飾りの 星。指を すべらせても 方向が かわる */
-#dpad{position:relative;width:156px;height:156px;justify-self:center;touch-action:none}
-#dpad .dir{position:absolute;width:54px;height:54px;border:none;padding:0;cursor:pointer;touch-action:none;
-  clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);background:linear-gradient(145deg,#f6dc8a,#b07d22 45%,#6e4a10)}
-#dpad .dir::before{content:"";position:absolute;inset:3px;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);background:radial-gradient(circle at 50% 35%,#2c6b49,#123222 70%,#0b1f14)}
-#dpad .dir svg{position:absolute;left:15px;top:15px;width:24px;height:24px;fill:#f0cf6e;filter:drop-shadow(0 1px 0 #000)}
-#dpad .u{left:51px;top:0}#dpad .d{left:51px;bottom:0}#dpad .l{left:0;top:51px}#dpad .r{right:0;top:51px}
-#dpad .hub{position:absolute;left:66px;top:66px;width:24px;height:24px;pointer-events:none;opacity:.9}
-#dpad[data-dir="up"] .u,#dpad[data-dir="down"] .d,#dpad[data-dir="left"] .l,#dpad[data-dir="right"] .r{transform:scale(.92);filter:brightness(1.35) drop-shadow(0 0 8px rgba(46,224,138,.9))}
-#dpad[data-dir="up"] .u::before,#dpad[data-dir="down"] .d::before,#dpad[data-dir="left"] .l::before,#dpad[data-dir="right"] .r::before{background:radial-gradient(circle at 50% 40%,#5fe8a6,#1fbf74 55%,#0d6a3e)}
-/* A / B: 八角形の 宝石メダリオン（A=エメラルド・B=アンバー）。B が 左下・A が 右上 の 配置は そのまま */
-#ab{position:relative;width:170px;height:130px;justify-self:center}
-.btnWrap{position:absolute}
-.btnWrap.b{left:0;top:42px}.btnWrap.a{right:0;top:6px}
-.btnWrap button{position:relative;width:72px;height:72px;border:none;padding:0;cursor:pointer;touch-action:none;
-  clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%);background:linear-gradient(145deg,#fbe7a1,#b07d22 40%,#5a3c0c 70%,#d4a640)}
-.btnWrap button::before{content:"";position:absolute;inset:5px;clip-path:inherit}
-.btnWrap.a button::before{background:radial-gradient(circle at 38% 30%,#b9ffd9 0,#2ee08a 18%,#0f9a58 52%,#064a2a 100%)}
-.btnWrap.b button::before{background:radial-gradient(circle at 38% 30%,#fff1c9 0,#f2b84b 20%,#b86d12 55%,#5b3104 100%)}
-.btnWrap button span{position:relative;font:700 22px/72px Georgia,"Times New Roman",serif;color:#fff8dc;text-shadow:0 2px 2px rgba(0,0,0,.6)}
-.btnWrap button.on{transform:scale(.9);filter:brightness(1.3) drop-shadow(0 0 10px rgba(251,231,161,.9))}
-/* SELECT / START: 金縁の 小さな 石版 */
-#ss{grid-column:1/3;display:flex;justify-content:center;gap:28px;padding:4px 0 6px}
-.pill button{position:relative;min-width:84px;height:30px;padding:0 12px;border-radius:15px;border:1.5px solid var(--gold);cursor:pointer;touch-action:none;
-  background:linear-gradient(180deg,#1d4a31,#0b1f14);box-shadow:0 0 0 1px #3b2a07,inset 0 1px 0 rgba(251,231,161,.25)}
-.pill button::before{content:"";position:absolute;inset:-8px -4px}
-.pill button span{font:700 11px/1 Georgia,"Times New Roman",serif;letter-spacing:.14em;color:#f0cf6e}
-.pill button.on{transform:translateY(2px);background:linear-gradient(180deg,#2c6b49,#123222);box-shadow:0 0 10px rgba(240,207,110,.6)}
-@media (min-height:800px) and (max-width:699px){#dpad,#ab{transform:scale(1.15)}}
-@media (max-height:760px){#dpad{transform:scale(.86)}#ab{transform:scale(.86)}#controls{min-height:180px}#logo h1{font-size:22px}#logo .ruby{display:none}}
-@media (min-width:700px) and (min-height:600px){#body{position:relative;inset:auto;margin:12px auto;height:calc(100% - 24px);max-height:980px;border-radius:18px;box-shadow:0 10px 40px rgba(0,0,0,.6)}#controls{min-height:190px}}
+/* 画面金枠の 四隅の 飾り（ゲーム画面の 上に かさねる） */
+#corners{position:absolute;left:0;top:calc(170*var(--u));width:100%;height:calc(840*var(--u));background:url(assets/ui_corners.png?v=4) 0 0/100% 100% no-repeat;pointer-events:none}
+/* 操作部（シェル座標で 絶対配置） */
+#controls{position:absolute;inset:0;pointer-events:none}
+#controls>*{pointer-events:auto}
+#aura{position:absolute;left:0;top:calc(1110*var(--u));width:100%;height:calc(520*var(--u));pointer-events:none!important}
+button{-webkit-appearance:none;appearance:none;border:none;background:none;padding:0;cursor:pointer;touch-action:none;outline:none}
+/* 方向: 独立した 4つの ルーン盾（ひし形・金縁・深緑の 石）。指を すべらせても 方向が かわる */
+#dpad{position:absolute;left:calc(46*var(--u));top:calc(1168*var(--u));width:calc(300*var(--u));height:calc(300*var(--u));touch-action:none}
+#dpad .dir{position:absolute;width:calc(108*var(--u));height:calc(108*var(--u));filter:drop-shadow(0 calc(5*var(--u)) calc(5*var(--u)) rgba(0,0,0,.65))}
+#dpad .dir::before,#dpad .dir::after{content:"";position:absolute;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+#dpad .dir::before{inset:0;background:linear-gradient(145deg,#fff1b8 0%,#d9a945 30%,#7d5312 55%,#e7c06a 78%,#6b440c 100%)}
+#dpad .dir::after{inset:calc(9*var(--u));background:radial-gradient(circle at 50% 30%,#2f6e4c 0%,#15402a 45%,#0a2217 80%),#123222;box-shadow:inset 0 0 8px #000}
+#dpad .dir svg{position:absolute;z-index:1;left:30%;top:30%;width:40%;height:40%;fill:#f3d47c;filter:drop-shadow(0 1px 0 #2a1c04)}
+#dpad .u{left:calc(96*var(--u));top:0}#dpad .d{left:calc(96*var(--u));bottom:0}#dpad .l{left:0;top:calc(96*var(--u))}#dpad .r{right:0;top:calc(96*var(--u))}
+#dpad .hub{position:absolute;left:calc(122*var(--u));top:calc(122*var(--u));width:calc(56*var(--u));height:calc(56*var(--u));pointer-events:none;filter:drop-shadow(0 0 4px rgba(46,224,138,.6))}
+#dpad .dir.on{transform:scale(.93);filter:drop-shadow(0 0 calc(12*var(--u)) rgba(46,224,138,.95)) brightness(1.15)}
+#dpad .dir.on::after{background:radial-gradient(circle at 50% 40%,#8ff5c4 0%,#26c97d 40%,#0d6a3e 85%)}
+#dpad .dir.on svg{fill:#fffbe6}
+/* A / B: 八角形の 宝石メダリオン（A=エメラルド・B=アンバー）。文字なし */
+.btnWrap{position:absolute;width:calc(150*var(--u));height:calc(150*var(--u))}
+.btnWrap.b{left:calc(442*var(--u));top:calc(1278*var(--u))}
+.btnWrap.a{left:calc(612*var(--u));top:calc(1186*var(--u))}
+.btnWrap button{position:absolute;inset:0;filter:drop-shadow(0 calc(6*var(--u)) calc(6*var(--u)) rgba(0,0,0,.7))}
+.btnWrap button::before,.btnWrap button::after{content:"";position:absolute;clip-path:polygon(29% 0,71% 0,100% 29%,100% 71%,71% 100%,29% 100%,0 71%,0 29%)}
+.btnWrap button::before{inset:0;background:conic-gradient(from 200deg,#fff1b8,#d9a945,#6b440c,#e7c06a,#fff1b8,#8a5f17,#fff1b8)}
+.btnWrap button::after{inset:calc(12*var(--u))}
+.btnWrap.a button::after{background:radial-gradient(ellipse 45% 30% at 38% 26%,rgba(255,255,255,.85),rgba(255,255,255,0) 70%),
+  linear-gradient(45deg,rgba(0,0,0,.25) 50%,rgba(255,255,255,.08) 50%),linear-gradient(-45deg,rgba(0,0,0,.18) 50%,rgba(255,255,255,.06) 50%),radial-gradient(circle at 50% 50%,#3cf0a4,#12a061 55%,#05442a);box-shadow:inset 0 0 12px #032}
+.btnWrap.b button::after{background:radial-gradient(ellipse 45% 30% at 38% 26%,rgba(255,255,255,.85),rgba(255,255,255,0) 70%),
+  linear-gradient(45deg,rgba(0,0,0,.25) 50%,rgba(255,255,255,.08) 50%),linear-gradient(-45deg,rgba(0,0,0,.18) 50%,rgba(255,255,255,.06) 50%),radial-gradient(circle at 50% 50%,#ffd27a,#d98a1e 55%,#6a3604)}
+.btnWrap button i{position:absolute;z-index:1;inset:30%;clip-path:polygon(29% 0,71% 0,100% 29%,100% 71%,71% 100%,29% 100%,0 71%,0 29%)}
+.btnWrap.a button i{background:linear-gradient(160deg,#c8ffe4 0%,#4ff0a8 35%,#14a862 70%,#0b6f40 100%);opacity:.85}
+.btnWrap.b button i{background:linear-gradient(160deg,#fff0c4 0%,#ffcf6a 35%,#d98a1e 70%,#9a560a 100%);opacity:.85}
+.btnWrap button::after{background-blend-mode:normal}
+.btnWrap button.on{transform:scale(.9);filter:drop-shadow(0 0 calc(16*var(--u)) rgba(255,236,160,.95)) brightness(1.2)}
+/* SELECT / START: 金縁の 石版（文字なし・小さな ルーン記号だけ） */
+.pill{position:absolute;top:calc(1534*var(--u));width:calc(176*var(--u));height:calc(56*var(--u))}
+.pill.sel{left:calc(217*var(--u))}.pill.sta{left:calc(448*var(--u))}
+.pill button{position:absolute;inset:0;border-radius:calc(28*var(--u));background:linear-gradient(180deg,#24563a,#0d2618 70%,#081a10);
+  box-shadow:0 0 0 calc(4*var(--u)) #c99a3c,0 0 0 calc(6*var(--u)) #4a3208,inset 0 calc(3*var(--u)) 0 rgba(255,241,184,.25),0 calc(6*var(--u)) calc(8*var(--u)) rgba(0,0,0,.6)}
+.pill button::before{content:"";position:absolute;inset:calc(-30*var(--u)) calc(-10*var(--u))}
+.pill button i{position:absolute;left:50%;top:50%;width:calc(16*var(--u));height:calc(16*var(--u));transform:translate(-50%,-50%) rotate(45deg);background:linear-gradient(135deg,#fff1b8,#c99a3c);box-shadow:0 0 6px rgba(240,207,110,.6)}
+.pill.sta button i{transform:translate(-40%,-50%);width:0;height:0;background:none;box-shadow:none;border-left:calc(16*var(--u)) solid #e7c06a;border-top:calc(10*var(--u)) solid transparent;border-bottom:calc(10*var(--u)) solid transparent}
+.pill button.on{transform:translateY(calc(3*var(--u)));background:linear-gradient(180deg,#3a8a5c,#145a35);box-shadow:0 0 0 calc(4*var(--u)) #f0cf6e,0 0 calc(16*var(--u)) rgba(240,207,110,.8)}

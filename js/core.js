@@ -117,14 +117,15 @@ function bindPad() {
 
 // ---------- 画面サイズ（ドットがにじまない整数倍に近いサイズ） ----------
 function resize() {
+  // 案A: シェル画像の 画面金枠（#screenWrap）に 合わせる。整数倍（実ピクセル）で 枠の 94%以上 埋まれば 整数倍、たりなければ 枠いっぱい（アスペクト固定）
   const dpr = window.devicePixelRatio || 1;
   const wrap = document.getElementById('screenWrap');
-  // 縦画面では ロゴ（約50px）と 操作部（約240px）を のこして 画面を 最大に。金縁フレーム（14px）と 余白も さしひく
-  const body = document.getElementById('body'), bw = Math.min(window.innerWidth, body ? body.clientWidth || window.innerWidth : window.innerWidth);
-  const maxW = Math.min(bw - 24 - 14, 620), maxH = Math.max(window.innerHeight - (window.innerHeight < 760 ? 300 : 330), 160);
-  let k = Math.floor(Math.min(maxW / W, maxH / H) * dpr); // 実ピクセルでの倍率
-  if (k < 1) k = 1;
-  const cssW = W * k / dpr, cssH = H * k / dpr;
+  const r = wrap.getBoundingClientRect();
+  const fit = Math.min(r.width / W, r.height / H);
+  let k = Math.floor(fit * dpr);
+  let cssW, cssH;
+  if (k >= 1 && k / dpr >= fit * 0.94) { cssW = W * k / dpr; cssH = H * k / dpr; }
+  else { cssW = Math.floor(W * fit); cssH = Math.round(cssW * H / W); }
   screen.style.width = cssW + 'px'; screen.style.height = cssH + 'px';
   wrap.style.setProperty('--sw', cssW + 'px');
 }
