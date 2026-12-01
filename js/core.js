@@ -116,8 +116,28 @@ function bindPad() {
 }
 
 // ---------- 画面サイズ（ドットがにじまない整数倍に近いサイズ） ----------
+function layoutShell() {
+  // 横幅100%レイアウト: スマホは 画面幅いっぱい。縦が 足りないときは 城の 部分を 重ねて つめる（上=ロゴ＋画面, 下=金の 下枠）
+  const shell = document.getElementById('shell'); if (!shell) return;
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const Wd = Math.min(vw, 520, vh * 841 / 1480);   // 1480u = 画面まで 975u ＋ 操作 280u ＋ 下枠 225u の 最小
+  const u = Wd / 841, Hs = Math.min(vh, 1950 * u);
+  shell.style.width = Wd + 'px'; shell.style.height = Hs + 'px';
+  const rowTop = 975 * u, rowBot = Hs - 228 * u, rowH = rowBot - rowTop, mid = rowTop + rowH / 2;
+  const D = Math.min(340 * u, rowH - 4);                // 方向パッド（4方向の 合計）
+  const G = Math.min(165 * u, D * 0.54);                // 宝石ボタン
+  const off = Math.min(D * 0.2, 60 * u);
+  const put = (el, x, y, w, h) => { if (!el) return; el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.width = w + 'px'; el.style.height = h + 'px'; };
+  put(document.getElementById('dpad'), 205 * u - D / 2, mid - D / 2, D, D);
+  put(shell.querySelector('.btnWrap.b'), 512 * u - G / 2, mid + off - G / 2, G, G);
+  put(shell.querySelector('.btnWrap.a'), 698 * u - G / 2, mid - off - G / 2, G, G);
+  const pw = 180 * u, ph = 58 * u, py = Hs - 190 * u - ph / 2;
+  put(shell.querySelector('.pill.sel'), 300 * u - pw / 2, py, pw, ph);
+  put(shell.querySelector('.pill.sta'), 541 * u - pw / 2, py, pw, ph);
+}
 function resize() {
-  // 案A: シェル画像の 画面金枠（#screenWrap）に 合わせる。整数倍（実ピクセル）で 枠の 94%以上 埋まれば 整数倍、たりなければ 枠いっぱい（アスペクト固定）
+  layoutShell();
+  // 画面金枠（#screenWrap）に 合わせる。整数倍（実ピクセル）で 枠の 94%以上 埋まれば 整数倍、たりなければ 枠いっぱい（アスペクト固定）
   const dpr = window.devicePixelRatio || 1;
   const wrap = document.getElementById('screenWrap');
   const r = wrap.getBoundingClientRect();

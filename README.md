@@ -1,11 +1,11 @@
 # LUCIS SAGA（ルーチスサーガ）～三つの神の恩恵～
 
-（「ドットクエスト ～ひかりのたま～」を土台に 段階的に開発中）
+（段階的に開発中）
 
-ゲームボーイ風（DMG 緑4色）の短編RPG。静的PWA・オフライン対応。
+緑4階調ドット絵の ファンタジーRPG（転生もの）。スマホ縦画面向けの 静的PWA・オフライン対応。
 
-- プレイ: https://kosa0721-sys.github.io/gb_rpg/
-- 操作: 十字キー=移動 / A=はなす・しらべる・決定 / B=キャンセル / START=メニュー / SELECT=音のオン・オフ
+- プレイ: https://kosa0721-sys.github.io/lucis_saga/
+- 操作: 方向ボタン（4つの ルーン盾）=移動 / 緑の宝石=A / 琥珀の宝石=B / ◆の石版=SELECT / ▶の石版=START
 - キーボード: 矢印/WASD, Z・Space=A, X・Esc=B, Enter=START, Shift・C=SELECT
 
 ## ファイル構成（長編化しやすい作り）
