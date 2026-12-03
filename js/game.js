@@ -252,7 +252,7 @@ function npcUpdate(n) {
   if (Math.abs(nx - n.hx) > 2 || Math.abs(ny - n.hy) > 2) return;
   if (!passable(nx, ny, n)) return;
   if (DATA.tiles[tileAt(nx, ny)].spr === 'door') return;
-  n.tx = nx; n.ty = ny; n.moving = true; n.prog = 0;
+  n.tx = nx; n.ty = ny; n.moving = true; n.prog = 0; n.dir = d; n.face = null;
 }
 function runScript(fn) {
   Game.busy = true; Input.clear();
@@ -295,7 +295,7 @@ function interact() {
   if (DATA.tiles[tileAt(tx, ty)] && DATA.tiles[tileAt(tx, ty)].counter) { tx += dx; ty += dy; }
   const n = npcAt(tx, ty);
   if (n) {
-    if (n.def.move && !n.def.big) n.face = { up: 'down', down: 'up', left: 'right', right: 'left' }[p.dir];
+    if (!n.def.big) n.face = { up: 'down', down: 'up', left: 'right', right: 'left' }[p.dir]; // はなしかけると こちらを むく（見た目のみ）
     runScript(() => DATA.talks[n.def.talk](G)); return;
   }
   const ax = p.x + dx, ay = p.y + dy;
@@ -336,9 +336,24 @@ function camera() {
 function tileSprite(c, x, y) {
   const t = DATA.tiles[c]; if (!t) return SPR.blank;
   if (t.spr === 'water') return (Game.frame % 96) < 48 ? SPR.water : SPR.water2;
-  if (t.spr === 'chest') { const ch = (Game.map.chests || []).find(k => k.x === x && k.y === y); if (ch && Game.S.flags[ch.flag]) return SPR.chestOpen; }
+  if (SPR.ts_roofMidC && (t.spr === 'roof' || t.spr === 'hwall')) return buildingTile(t.spr, x, y);
+  if (t.spr === 'path' && Game.mapId === 'elm' && SPR.ts_pathTown) return SPR.ts_pathTown; // 商業都市エルムは 石だたみ
+  if (t.spr === 'chest') { const ch = (Game.map.chests || []).find(k => k.x === x && k.y === y), cv = Game.map.cave && SPR.ts_chestCave ? 'Cave' : ''; if (ch && Game.S.flags[ch.flag]) return cv ? SPR.ts_chestOpenCave : SPR.chestOpen; if (cv) return SPR.ts_chestCave; }
   if ((t.act === 'herb' || t.act === 'ore') && Game.S.story) { const key = `${Game.mapId}:${x},${y}`; if ((t.act === 'herb' ? Game.S.story.herbSpots : Game.S.story.oreSpots).includes(key)) return t.act === 'herb' ? SPR.herbspotDone : SPR.oreveinDone; }
   return SPR[t.spr] || SPR.blank;
+}
+// 承認タイルセットの 建物: 屋根（上段・中段・のき）× 左右はし、壁（左右はし・窓 / 窓なし）を となりの タイルで えらぶ
+function buildingTile(kind, x, y) {
+  const sp = (tx, ty) => { const t = DATA.tiles[tileAt(tx, ty)]; return t ? t.spr : ''; };
+  if (kind === 'roof') {
+    const row = sp(x, y - 1) !== 'roof' ? 'Top' : (sp(x, y + 1) !== 'roof' ? 'Eave' : 'Mid');
+    const col = sp(x - 1, y) !== 'roof' ? 'L' : (sp(x + 1, y) !== 'roof' ? 'R' : 'C');
+    return SPR['ts_roof' + row + col] || SPR.roof;
+  }
+  const wl = s => s === 'hwall' || s === 'hdoor';
+  if (!wl(sp(x - 1, y))) return SPR.ts_hwallL || SPR.hwall;
+  if (!wl(sp(x + 1, y))) return SPR.ts_hwallR || SPR.hwall;
+  return (x % 2 ? SPR.ts_hwallWin : SPR.ts_hwallPlain) || SPR.hwall;
 }
 function fieldDraw() {
   const { cx, cy, px, py } = camera(), m = Game.map;
@@ -352,10 +367,10 @@ function fieldDraw() {
   // NPC
   const ents = Game.npcs.filter(n => !npcGone(n)).map(n => {
     let x = n.x * TS, y = n.y * TS; if (n.moving) { x += (n.tx - n.x) * n.prog; y += (n.ty - n.y) * n.prog; }
-    return { y, draw: () => { const fr = SPR['npc_' + n.def.spr] || SPR.npc_man; ctx.drawImage(fr[(Game.frame >> 5) % 2], x - cx, y - cy - (n.def.big ? 0 : 2)); } };
+    return { y, draw: () => { const D = SPR['npcd_' + n.def.spr], fr = (D && D[n.face || n.dir || 'down']) || SPR['npc_' + n.def.spr] || SPR.npc_man, img = fr[(Game.frame >> 5) % 2]; ctx.drawImage(img, x - cx, y - cy - (n.def.big ? 0 : 2) - Math.max(0, img.height - 16)); } };
   });
   const hp = Game.p; const hf = SPR.hero[hp.dir][hp.moving ? ((hp.anim >> 2) % 2) : ((Game.frame >> 5) % 2 && Game.mode === 'field' && !UI.active ? 0 : 0)];
-  ents.push({ y: py, draw: () => ctx.drawImage(hf, px - cx, py - cy - 2) });
+  ents.push({ y: py, draw: () => ctx.drawImage(hf, px - cx, py - cy - 2 - Math.max(0, hf.height - 16)) });
   ents.sort((a, b) => a.y - b.y).forEach(e => e.draw());
   if (m.dark) drawDark(px - cx + 8, py - cy + 8);
   ctx.restore();

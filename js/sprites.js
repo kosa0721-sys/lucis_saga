@@ -1072,7 +1072,7 @@ function buildIcon() { // タイトル用の剣
   const r = new Raster(16, 48); r.rect(6, 0, 4, 32, 0); r.line(8, 2, 8, 30, 1); r.rect(1, 32, 14, 3, 2); r.rect(6, 35, 4, 9, 2); r.ell(8, 45, 3, 2.5, 1); r.outline(3);
   SPR.sword = r.canvas();
 }
-function buildSprites() { buildTiles(); buildChars(); buildMonsters(); buildIcon(); if (typeof buildCh1Tiles === 'function') { buildCh1Tiles(); buildCh1Chars(); buildCh1Monsters(); } }
+function buildSprites() { buildTiles(); buildChars(); buildMonsters(); buildIcon(); if (typeof buildCh1Tiles === 'function') { buildCh1Tiles(); buildCh1Chars(); buildCh1Monsters(); } if (typeof GFX_APPROVED !== 'undefined') buildApprovedGfx(); }
 // ================= 第1章: 主要NPC（#nro0vi の 8人）・追加タイル・追加モンスター =================
 // 承認原画（character_sprites_reference_approved.png 等）の 髪型・衣装・シルエットの 特徴を 16x16・緑4階調に 落とした 暫定ドット。
 // 原画そのものは スプライトに しない。原画からの 精密な 差し替えは 残課題（README / 報告参照）。
@@ -1148,3 +1148,36 @@ const MON_CH1 = {
   },
 };
 function buildCh1Monsters() { for (const k in MON_CH1) SPR['mon_' + k] = MON_CH1[k]().canvas(); }
+
+// ================= 承認済みグラフィック（#ej56fn キャラ / #ygz3x4 タイル / #oz8fmh 新規魔物5種） =================
+// データは js/gfx_approved.js（tools/gfx_extract.py が 承認原画から 緑4階調で 自動生成）。
+// 既存9体の 魔物（MON: slime〜dragon）と 強化ゴブリン（goblinE）は さわらない。
+function gfxRaster(rows) {
+  const r = new Raster(rows[0].length, rows.length);
+  rows.forEach((row, y) => { for (let x = 0; x < row.length; x++) { const c = row.charCodeAt(x) - 48; if (c >= 0 && c <= 3) r.g[y * r.w + x] = c; } });
+  return r;
+}
+// 歩きの 2コマめ: 正面/背面は 足もと3行を 左右反転、横向きは 1px 上下に はずむ
+function gfxStep(r, dir) {
+  const o = new Raster(r.w, r.h); o.g.set(r.g);
+  if (dir === 'down' || dir === 'up') { for (let y = r.h - 3; y < r.h; y++) for (let x = 0; x < r.w; x++) o.g[y * r.w + x] = r.g[y * r.w + (r.w - 1 - x)]; }
+  else { o.g.fill(-1); for (let y = 0; y < r.h - 1; y++) for (let x = 0; x < r.w; x++) o.g[y * r.w + x] = r.g[(y + 1) * r.w + x]; for (let x = 0; x < r.w; x++) o.g[(r.h - 1) * r.w + x] = r.g[(r.h - 1) * r.w + x]; }
+  return o;
+}
+const GFX_TILE_ALIAS = { forest: 'tallgrass', counter: 'counterObj', board: 'boardIn', hwall: 'hwallWin', roof: 'roofMidC' };
+function buildApprovedGfx() {
+  const G = GFX_APPROVED;
+  // タイル（16x16）: 承認タイルで 上書き。名前の ちがう ものは 別名で
+  for (const k in G.tiles) SPR['ts_' + k] = gfxRaster(G.tiles[k]).canvas();
+  for (const k of ['grass', 'grass2', 'flower', 'path', 'tree', 'sign', 'well', 'herbspot', 'herbspotDone', 'chest', 'chestOpen', 'water', 'water2', 'mountain',
+    'wall', 'floor', 'door', 'bed', 'shelf', 'rug', 'table', 'anvil', 'rock', 'cfloor', 'stairsDown', 'stairsUp', 'orevein', 'oreveinDone', 'spring', 'rune', 'hdoor'])
+    if (SPR['ts_' + k]) SPR[k] = SPR['ts_' + k];
+  for (const k in GFX_TILE_ALIAS) if (SPR['ts_' + GFX_TILE_ALIAS[k]]) SPR[k] = SPR['ts_' + GFX_TILE_ALIAS[k]];
+  // キャラ（16x20・4方向）: 主人公と 主要NPC 8人
+  const C = G.chars, dirs = ['down', 'up', 'left', 'right'];
+  const four = c => { const o = {}; dirs.forEach(d => { const r = gfxRaster(c[d] || c.down); o[d] = [r.canvas(), gfxStep(r, d).canvas()]; }); return o; };
+  if (C.hero) SPR.hero = four(C.hero);
+  for (const k in C) if (k !== 'hero') { const D = four(C[k]); SPR['npcd_' + k] = D; SPR['npc_' + k] = D.down; }
+  // 新規魔物 5種（戦闘用）
+  for (const k in G.mons) SPR['mon_' + k] = gfxRaster(G.mons[k]).canvas();
+}
