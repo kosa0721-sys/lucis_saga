@@ -30,7 +30,7 @@
 python3 -m http.server 8877 --bind 127.0.0.1
 ```
 
-ブラウザで http://127.0.0.1:8877/ を 開く（キャッシュは `?v=10` / Service Worker `lucis-saga-v10`）。
+ブラウザで http://127.0.0.1:8877/ を 開く（キャッシュは `?v=11` / Service Worker `lucis-saga-v11`）。
 
 ### 追加ファイル
 - `js/ch1_maps.js` … 第1章マップ（`tools/ch1_maps.py` で 生成）
