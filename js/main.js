@@ -74,11 +74,41 @@ async function startNew() {
   const name = await NameEntry.run();
   Game.S = newState(name);
   await Prologue.run();
-  Game.mode = 'field'; loadMap('town', 9, 4, 'up');
+  await ChapterCard.run();
+  // CH1-01 リーフ村: モーランの まえで めざめる
+  Game.mode = 'field'; loadMap('leaf', 6, 7, 'up');
   await fadeIn();
   saveGame(true);
-  await DATA.talks.elder(G);
+  await DATA.events.c1_start(G);
 }
+// ---------- 章タイトル（CHAPTER 01 冒険者への道） ----------
+const ChapterCard = {
+  lines: [], async run(lines) {
+    const T = DATA.chapterTitle;
+    this.lines = lines || [T.no, '', T.name];
+    Game.mode = 'chcard'; Audio8.play(null); await fadeIn(); Input.clear();
+    for (let i = 0; i < (TURBO ? 1 : 150); i++) { const b = Input.take(); if (b === 'A' || b === 'start') break; await wait(1); }
+    await fadeOut();
+  },
+  draw() { fillScreen(3); this.lines.forEach((l, i) => drawText(l, Math.round(80 - textW(l) / 2), 60 - this.lines.length * 6 + i * 14, i === 0 ? 1 : 0)); },
+};
+// ---------- 第1章 クリア（D昇格のあと）→ 自由探索 ----------
+const ChapterClear = {
+  lines: [], async run() {
+    const S = Game.S; UI.stack = [];
+    Audio8.play(null); await fadeOut();
+    Game.mode = 'chclear'; Audio8.play('ending'); Audio8.sfx('fanfare');
+    const ch = DATA.cheats[S.cheat.id];
+    this.lines = ['CHAPTER 01  CLEAR', '冒険者への道', '', `ランク ${S.story.rank || 'D'}  レベル ${S.lv}`, `${ch ? ch.name + ' Lv' + S.cheat.stage : ''}`, `たおした かず ${S.kills}`, `プレイじかん ${fmtTime(S.c1ClearTime || S.time)}`, '', 'だい2しょう は じゅんびちゅう'];
+    await fadeIn(); await wait(30); Input.clear();
+    for (;;) { const b = Input.take(); if (b === 'A' || b === 'start' || TURBO) break; await wait(1); }
+    await fadeOut();
+    Game.mode = 'field'; Audio8.play(Game.map.bgm); saveGame(true);
+    await fadeIn();
+    await say(['ぼうけんのしょに きろくしました。', 'このまま じゆうに', 'ぼうけんを つづけられます。']);
+  },
+  draw() { fillScreen(3); this.lines.forEach((l, i) => drawText(l, Math.round(80 - textW(l) / 2), 72 - this.lines.length * 6 + i * 12, i === 0 ? 1 : 0)); },
+};
 async function continueGame() {
   const s = loadSave(); if (!s) return;
   await fadeOut();
@@ -131,26 +161,35 @@ const NameEntry = {
 // ---------- 転生プロローグ（DATA.introScenes の 4場面 + 女神の恩恵えらび） ----------
 const Prologue = {
   scene: null,
+  SEEN_KEY: 'lucis-saga-prologue-seen',
   async run() {
     await fadeOut();
     Game.mode = 'prologue'; Audio8.play(null);
     CG.preload(DATA.introScenes);
+    // 2周目いこうは スキップ可能（恩恵えらび・確認は 省略しない）
+    let skip = false;
+    try { if (localStorage.getItem(this.SEEN_KEY)) { this.scene = null; await fadeIn(); skip = (await menu({ items: ['プロローグを みる', 'スキップする'], x: 24, y: 52, w: 112, title: 'プロローグ', cancel: false })) === 1; await fadeOut(); } } catch (e) { /* localStorage が つかえない */ }
     for (const sc of DATA.introScenes) {
+      if (skip && !sc.select) continue;
       this.scene = sc; Audio8.play(sc.bgm || null); Input.clear();
       await fadeIn();
-      if (sc.sfx) Audio8.sfx(sc.sfx);
-      if (sc.flash) { this.flash = 18; } // 事故の 直後: 明るい色が 1回 ひろがって すっと 消える（点滅なし）
       await wait(40); Input.clear(); // セリフ窓を出す前に 絵だけを 見せる
-      await say(sc.text, this.sayOpts());
+      if (!skip) for (const line of sc.script || sc.text || []) {
+        if (typeof line === 'object') { if (line.sfx) Audio8.sfx(line.sfx); if (line.flash) this.flash = 18; if (line.bgm !== undefined) Audio8.play(line.bgm); await wait(20); continue; } // 事故: 明るい色が 1回 ひろがって すっと 消える（点滅なし）
+        await say([line], this.sayOpts());
+      }
       if (sc.select === 'cheat') {
         await CheatSelect.run();
         const ch = DATA.cheats[Game.S.cheat.id];
-        if (sc.after) await say(sc.after.map(l => l.replace(/\{cheat\}/g, ch.name)), this.sayOpts());
+        if (sc.after) for (const l of sc.after) await say([l.replace(/\{cheat\}/g, ch.name)], this.sayOpts());
+        if (sc.branch && sc.branch[ch.id]) await say([`ルーチェ「${sc.branch[ch.id]}」`], this.sayOpts());
+        Audio8.sfx('fanfare'); await say(['神の恩恵を獲得しました', `―― ${ch.name}（${ch.alias}）`], this.sayOpts());
         if (Game.S.cheat.id === 'godsmith') await say(['（めがみから てっこうせき×3を', 'さずかった！）'], this.sayOpts());
       }
       await fadeOut();
     }
     this.scene = null;
+    try { localStorage.setItem(this.SEEN_KEY, '1'); } catch (e) { /* なにもしない */ }
   },
   flash: 0,
   get artReady() { return !!(this.scene && CG.ready(this.scene)); },
@@ -232,13 +271,13 @@ const Ending = {
 };
 
 // ---------- メインループ ----------
-let lastT = 0, acc = 0, timeAcc = 0;
+let lastT = 0, acc = 0, timeAcc = 0, SPEED = 1; // SPEED: テスト用の 早送り（ふつうは 1）
 function frame(t) {
   requestAnimationFrame(frame);
   if (!lastT) lastT = t; let dt = t - lastT; lastT = t; if (dt > 250) dt = 250;
-  acc += dt;
+  acc += dt * SPEED;
   let steps = 0;
-  while (acc >= 1000 / 60 && steps < 5) { acc -= 1000 / 60; step(); steps++; }
+  while (acc >= 1000 / 60 && steps < 5 * SPEED) { acc -= 1000 / 60; step(); steps++; }
   if (steps) render();
 }
 function step() {
@@ -248,7 +287,7 @@ function step() {
   if (UI.active) UI.update();
   else if (Game.mode === 'title' && !Game.busy) Title.update();
   else if (Game.mode === 'field') fieldUpdate();
-  else if (Game.mode === 'battle' || Game.mode === 'intro' || Game.mode === 'ending' || Game.mode === 'prologue') { /* スクリプトが入力を読む */ }
+  else if (Game.mode === 'battle' || Game.mode === 'intro' || Game.mode === 'ending' || Game.mode === 'prologue' || Game.mode === 'chcard' || Game.mode === 'chclear') { /* スクリプトが入力を読む */ }
   else Input.clear();
   if (toastT > 0) toastT--;
 }
@@ -265,6 +304,8 @@ function render() {
   else if (Game.mode === 'intro') Intro.draw();
   else if (Game.mode === 'prologue') Prologue.draw();
   else if (Game.mode === 'ending') Ending.draw();
+  else if (Game.mode === 'chcard') ChapterCard.draw();
+  else if (Game.mode === 'chclear') ChapterClear.draw();
   else if (Game.mode === 'name') fillScreen(0);
   else fillScreen(0);
   UI.draw();
@@ -279,13 +320,13 @@ window.__test = {
     return { mode: Game.mode, busy: Game.busy, ui: UI.stack.length, map: Game.mapId, x: p && p.x, y: p && p.y, dir: p && p.dir, moving: p && p.moving,
       S: S && JSON.parse(JSON.stringify(S)), atk: S && P.atk(), def: S && P.def(), agi: S && P.agi(), maxhp: S && P.maxhp(),
       scene: Prologue.scene && Prologue.scene.id, sceneArt: Prologue.artReady, cgBg: (document.getElementById('screenArt') || screen).style.backgroundImage, titleArt: Title.artReady, titleSel: Title.sel,
-      mag: S && P.mag(), luk: S && P.luk(), maxLv: S && P.maxLv(),
+      mag: S && P.mag(), luk: S && P.luk(), maxLv: S && P.maxLv(), story: S && S.story ? JSON.parse(JSON.stringify(S.story)) : null, mapName: Game.map && Game.map.name,
       battle: Battle.B && { id: Battle.B.id, name: Battle.B.m.name, hp: Battle.B.hp, defend: !!Battle.B.defend, log: Battle.B.log.slice(), hist: (Battle.B.hist || []).slice() },
       msg: Game.lastMsg && UI.stack.includes(Game.lastMsg) ? Game.lastMsg.pages.flat().join('/') : null,
       menu: (UI.top() && UI.top().items) ? UI.top().items.map(i => i.label) : null, sel: UI.top() && UI.top().sel, bgm: Audio8.current, save: !!loadSave(), npcs: Game.npcs ? Game.npcs.filter(n => !npcGone(n)).map(n => n.def.id) : [], fade: FADE };
   },
   press(b) { Input.tap(b); }, hold(b) { Input.press(b); }, release(b) { Input.release(b); },
-  turbo(on = true) { TURBO = on; }, seed(n) { rngState = n >>> 0; },
+  turbo(on = true) { TURBO = on; }, speed(k = 1) { SPEED = Math.max(1, Math.min(16, k | 0)); }, seed(n) { rngState = n >>> 0; },
   noEnc(on = true) { Game.encOff = on; },
   warp(map, x, y, dir = 'down') { loadMap(map, x, y, dir); Game.mode = 'field'; },
   set(o) { Object.assign(Game.S, o); }, flag(k, v = true) { Game.S.flags[k] = v; },
@@ -294,6 +335,8 @@ window.__test = {
   forceEncounter() { const t = DATA.tiles[tileAt(Game.p.x, Game.p.y)]; const k = Game.map.encounter && Game.map.encounter(Game.p.x, Game.p.y, t); return k; },
   save() { return saveGame(false); }, load: loadSave, wipe() { localStorage.removeItem(SAVE_KEY); }, migrate: migrateSave, saveKey: SAVE_KEY,
   enemyHp(v) { if (Battle.B) Battle.B.hp = v; },
+  // 第1章テスト用: マップの 歩ける タイル（NPC を のぞく）
+  grid() { const m = Game.map; return { w: m.rows[0].length, h: m.rows.length, rows: m.rows, pass: m.rows.map((r, y) => [...r].map((c, x) => !!(DATA.tiles[c] && DATA.tiles[c].pass))), npcs: Game.npcs.filter(n => !npcGone(n)).map(n => [n.x, n.y, n.def.id]), warps: (m.warps || []).map(w => [w.x, w.y, w.to]) }; },
   levelFor(lv) { Game.S.lv = lv; Game.S.exp = DATA.levels[lv].exp; Game.S.hp = P.maxhp(); Game.S.mp = P.maxmp(); },
 };
 

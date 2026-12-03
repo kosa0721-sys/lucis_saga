@@ -9,7 +9,7 @@ body{font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-ser
 /* 横幅100%: シェルの 幅・高さは resize() が 決める（スマホは 画面幅いっぱい・縦は 100dvh に おさめる）。
    背景は 上（ロゴ＋画面金枠）を 上端に、下（月夜の城＋下金枠）を 下端に 横幅100%で はり、あいだは 城の 空で 自然に 重ねる */
 #shell{position:relative;flex:none;width:100vw;height:100dvh;container-type:inline-size;overflow:hidden;
-  background:url(assets/ui_top.webp?v=9) center top/100% auto no-repeat,url(assets/ui_bottom.webp?v=9) center bottom/100% auto no-repeat,
+  background:url(assets/ui_top.webp?v=10) center top/100% auto no-repeat,url(assets/ui_bottom.webp?v=10) center bottom/100% auto no-repeat,
     linear-gradient(180deg,#0b2416 0%,#12351f 50%,#0b2416 100%)}
 #shell>*{--u:calc(100cqw / 841)}
 /* 画面: 金枠の 内側（x47 y251 w749 h684）に ぴったり */
@@ -20,7 +20,7 @@ body{font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-ser
 #screenArt{line-height:0;background:#9bbc0f 0 0/100% 100% no-repeat;image-rendering:pixelated;image-rendering:crisp-edges}
 #screen.titleArt,#screen.cgArt{background:transparent}
 /* 画面金枠の 四隅の 飾り（ゲーム画面の 上に かさねる） */
-#corners{position:absolute;left:0;top:calc(170*var(--u));width:100%;height:calc(840*var(--u));background:url(assets/ui_corners.png?v=9) 0 0/100% 100% no-repeat;pointer-events:none}
+#corners{position:absolute;left:0;top:calc(170*var(--u));width:100%;height:calc(840*var(--u));background:url(assets/ui_corners.png?v=10) 0 0/100% 100% no-repeat;pointer-events:none}
 /* 操作部（シェル座標で 絶対配置） */
 #controls{position:absolute;inset:0;pointer-events:none}
 #controls>*{pointer-events:auto}

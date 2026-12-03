@@ -2,7 +2,7 @@
 'use strict';
 const SAVE_KEY = 'lucis-saga-save-v1';
 const LEGACY_SAVE_KEY = 'gb-rpg-save-v1'; // ドットクエスト時代のセーブ。読まない・消さない・上書きしない。
-const SAVE_VERSION = 3;
+const SAVE_VERSION = 4; // v4: 第1章（story・Lv999の 経験値表・respawn・累計きょうか段階）
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
 const Game = {
@@ -11,7 +11,7 @@ const Game = {
 };
 
 // ---------- ステータス計算 ----------
-function maxLvOf(s) { return Math.min(DATA.maxLevel, Cheat.eff('maxLv', s) || DATA.normalMaxLevel); } // 超成長 段階60 で 150
+function maxLvOf(s) { return Math.min(DATA.maxLevel, DATA.normalMaxLevel); } // 全恩恵 共通 Lv999（growth_system_design v2）
 const P = {
   base() { return DATA.levels[Game.S.lv]; },
   // 基本値 + 恩恵の 振りわけ（allocated）
@@ -39,12 +39,13 @@ const Bag = {
   MAX: 16,
   count(id) { const e = Game.S.inv.find(e => e.id === id); return e ? e.n : 0; },
   add(id, n = 1) {
-    const it = DATA.items[id]; const e = Game.S.inv.find(e => e.id === id);
+    const it = DATA.items[id]; if (!it) return false; const e = Game.S.inv.find(e => e.id === id);
     if (e && (it.kind === 'use')) { e.n = Math.min(99, e.n + n); return true; }
     if (e && it.kind === 'key') return true;
-    if (Game.S.inv.length >= this.MAX) return false;
-    if (it.kind === 'use') Game.S.inv.push({ id, n }); else for (let i = 0; i < n && Game.S.inv.length < this.MAX; i++) Game.S.inv.push({ id, n: 1 });
-    return true;
+    // キーアイテムは もちもの上限でも 受け取れる（物語進行の 詰み防止）
+    if (Game.S.inv.length >= this.MAX && it.kind !== 'key') return false;
+    if (it.kind === 'use') Game.S.inv.push({ id, n }); else for (let i = 0; i < n && (it.kind === 'key' || Game.S.inv.length < this.MAX); i++) Game.S.inv.push({ id, n: 1 });
+    return it.kind === 'key' || Game.S.inv.some(x => x.id === id);
   },
   remove(id, n = 1) { const i = Game.S.inv.findIndex(e => e.id === id); if (i < 0) return; Game.S.inv[i].n -= n; if (Game.S.inv[i].n <= 0) Game.S.inv.splice(i, 1); },
   has(id) { return this.count(id) > 0 || Object.values(Game.S.eq).includes(id); },
@@ -65,13 +66,41 @@ const G = {
   has: id => Bag.has(id), addItem: id => Bag.add(id), gold: () => Game.S.gold, addGold: n => { Game.S.gold = Math.max(0, Math.min(99999, Game.S.gold + n)); },
   sfx: n => Audio8.sfx(n), bgm: n => Audio8.play(n),
   fullHeal() { Game.S.hp = P.maxhp(); Game.S.mp = P.maxmp(); Game.S.poison = false; },
-  async sleep() { Audio8.play(null); await fadeOut(); G.fullHeal(); Audio8.sfx('heal'); await wait(50); await fadeIn(); Audio8.play(Game.map.bgm); saveGame(true); },
+  async sleep() { Audio8.play(null); await fadeOut(); G.fullHeal(); Audio8.sfx('heal'); if (!Game.map.legacy) { Game.S.respawn = { map: Game.mapId, x: Game.p.x, y: Game.p.y }; if (Game.S.story) Game.S.story.lastTown = Game.mapId.startsWith('elm') ? 'elm' : 'leaf'; } await wait(50); await fadeIn(); Audio8.play(Game.map.bgm); saveGame(true); },
   event: name => DATA.events[name](G),
   battle: id => Battle.start(id),
   shop: id => Shop.open(id),
   ending: () => Ending.run(),
   saveAuto: () => saveGame(true),
+  // 第1章で つかう API
+  battle: (id, opts) => Battle.start(id, opts),
+  warp: (id, x, y, dir) => { UI.stack = []; return warpTo(id, x, y, dir); },
+  fieldMenu: () => fieldMenu(),
+  levelUpField: () => levelUpField(),
+  chapterClear: () => ChapterClear.run(),
 };
+// 戦闘の そと（依頼の 固定EXP）での レベルアップ
+async function levelUpField() {
+  const S = Game.S, L = DATA.levels;
+  while (S.lv < P.maxLv() && L[S.lv + 1] && S.exp >= L[S.lv + 1].exp) {
+    const a = L[S.lv], b = L[S.lv + 1]; S.lv++; S.hp += b.hp - a.hp; S.mp += b.mp - a.mp;
+    Audio8.sfx('level'); await say([`{name}は レベル${S.lv}に あがった！`]);
+    for (const k in DATA.spells) if (DATA.spells[k].lv === S.lv) await say([`${DATA.spells[k].name}の じゅもんを おぼえた！`]);
+    const pt = Cheat.grantPoints(); if (pt) await say([`ふりわけポイント +${pt}`]);
+  }
+}
+// もどりのはね／リターン の 行き先: さいごに やすんだ まち（旧マップに いるときは はじまりのむら）
+function homeWarp() {
+  if (Game.map && Game.map.legacy) return { map: 'town', x: 9, y: 16, dir: 'up' };
+  return Game.S.story && Game.S.story.step >= 3 && Game.S.story.lastTown === 'elm' ? { map: 'elm', x: 20, y: 17, dir: 'down' } : { map: 'leaf', x: 11, y: 19, dir: 'down' };
+}
+function atHome() { const h = homeWarp(); return Game.mapId === h.map; }
+// まけたときの 復帰地点（さいごに やすんだ ところ）
+function respawnPoint() {
+  const r = Game.S.respawn, m = r && DATA.maps[r.map];
+  if (m && m.rows[r.y] && DATA.tiles[m.rows[r.y][r.x]] && DATA.tiles[m.rows[r.y][r.x]].pass) return r;
+  return { map: 'leaf_home', x: 2, y: 2 };
+}
 
 // ---------- セーブ ----------
 function saveGame(auto) {
@@ -88,8 +117,9 @@ function newCheatState() {
     learnedSkills: [], learnedPassives: [], equippedSkills: [], equippedPassives: [],
     allocatedPoints: 0, allocated: { str: 0, vit: 0, agi: 0, hp: 0, mp: 0, mag: 0, luk: 0 }, unlockFlags: {},
     // 段階2: ptLv=ふりわけポイントを 付与ずみの レベル / mats=神匠の そざい / enh=そうびごとの きょうか値 / enhancedKinds=きょうかした そうびの しゅるい
-    ptLv: 1, mats: {}, enh: {}, enhancedKinds: [] };
+    ptLv: 1, mats: {}, enh: {}, enhancedKinds: [], enhSteps: 0, enhPeak: {} };
 }
+function newStory() { return { ch: 1, step: 0, rank: null, q: {}, qBase: {}, got: {}, herbPicked: 0, herbSpots: [], oreSpots: [], slimeKills: 0, wave: 0, lastTown: 'leaf' }; }
 // セーブの形を 最新版に そろえる（古い版・こわれた値・消えたID があっても 止まらない）
 function migrateSave(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -101,7 +131,10 @@ function migrateSave(raw) {
   if (v < 2) { s.cheat = s.cheat || newCheatState(); v = 2; }
   // --- v2 → v3: 恩恵の 実効果（ptLv / mats / enh / enhancedKinds・id smith → godsmith）。足りない ものは 下の 補正で 安全に うめる
   if (v < 3) { v = 3; }
-  // （今後: if (v < 4) { ...; v = 4; } と ここに 足していく）
+  // --- v3 → v4: 第1章。経験値を Lv999 の 新しい 表に そろえる（レベルは そのまま）・旧マップに いたら リーフ村へ
+  const fromV = v;
+  if (v < 4) { s.story = s.story || newStory(); s.migratedFrom = fromV; v = 4; }
+  // （今後: if (v < 5) { ...; v = 5; } と ここに 足していく）
   s.v = SAVE_VERSION;
   // --- 基本の数値
   s.name = def.name; s.lv = num(s.lv, 1, 1, DATA.maxLevel); s.exp = num(s.exp, 0);
@@ -110,6 +143,14 @@ function migrateSave(raw) {
   s.hp = num(s.hp, DATA.levels[s.lv].hp, 0); s.mp = num(s.mp, DATA.levels[s.lv].mp, 0);
   if (s.hp <= 0) s.hp = 1;
   s.poison = !!s.poison; s.flags = obj(s.flags);
+  // --- 第1章の 進行（こわれた値は 安全に うめる）
+  { const st = obj(s.story), d = newStory(); s.story = Object.assign(d, st);
+    s.story.step = num(st.step, 0, 0, 12); s.story.wave = num(st.wave, 0, 0, DATA.ch1.waves.length); s.story.herbPicked = num(st.herbPicked, 0); s.story.slimeKills = num(st.slimeKills, 0);
+    for (const k of ['q', 'qBase', 'got']) s.story[k] = obj(st[k]);
+    for (const k of ['herbSpots', 'oreSpots']) s.story[k] = arr(st[k]).filter(x => typeof x === 'string');
+    s.story.rank = ['F', 'E', 'D'].includes(st.rank) ? st.rank : null; s.story.lastTown = st.lastTown === 'elm' ? 'elm' : 'leaf';
+    for (let i = 1; i <= s.story.step; i++) s.flags['c1s' + i] = true; }
+  s.deaths = num(s.deaths, 0); s.questExp = num(s.questExp, 0);
   // --- もちもの・そうび（消えたIDは すてる）
   s.inv = arr(s.inv).filter(e => e && DATA.items[e.id]).map(e => ({ id: e.id, n: num(e.n, 1, 1, 99) })).slice(0, Bag.MAX);
   const eq = obj(s.eq); s.eq = { weapon: null, armor: null, acc: null };
@@ -132,18 +173,26 @@ function migrateSave(raw) {
   if (s.cheat.ptLv > s.lv) s.cheat.ptLv = s.lv;
   // --- レベル上限（ふつう 99 / 超成長 段階60 で 150）
   const cap = maxLvOf(s); if (s.lv > cap) s.lv = cap;
+  // 経験値は 今の レベルの 範囲に おさめる（旧 v1〜v3 の 表から 移行しても レベルが 上下しない）
+  { const lo = DATA.levels[s.lv].exp, hi = s.lv < DATA.maxLevel ? DATA.levels[s.lv + 1].exp - 1 : lo; s.exp = Math.max(lo, Math.min(hi, s.exp)); }
   const L = DATA.levels[s.lv], al = s.cheat.allocated;
   s.hp = Math.min(s.hp, L.hp + al.hp); s.mp = Math.min(s.mp, L.mp + al.mp);
   // --- 場所（消えたマップ・範囲外・かべの中 → はじまりのむら）
   const m = DATA.maps[s.map], x = num(s.x, -1, -1), y = num(s.y, -1, -1);
   const okPos = m && y >= 0 && y < m.rows.length && x >= 0 && x < m.rows[0].length && DATA.tiles[m.rows[y][x]] && DATA.tiles[m.rows[y][x]].pass;
   if (!okPos) { s.map = def.map; s.x = def.x; s.y = def.y; s.dir = def.dir; } else { s.x = x; s.y = y; }
+  // 旧ドットクエストの マップの セーブ（v3 以前）は 第1章の リーフ村から（つよさ・もちもの・恩恵は そのまま）
+  if (s.migratedFrom && s.migratedFrom < 4 && DATA.maps[s.map] && DATA.maps[s.map].legacy) {
+    s.map = 'leaf'; s.x = 6; s.y = 7; s.dir = 'up'; if (s.story.step < 1) s.story.step = 1; s.flags.c1s1 = true;
+  }
+  delete s.migratedFrom;
+  const r = obj(s.respawn); s.respawn = (DATA.maps[r.map] && !DATA.maps[r.map].legacy) ? { map: r.map, x: num(r.x, 2), y: num(r.y, 2) } : { map: 'leaf_home', x: 2, y: 2 };
   if (!DIRS[s.dir]) s.dir = 'down';
   return s;
 }
 function newState(name) {
   return { v: SAVE_VERSION, cheat: newCheatState(), name: name || 'ゆうしゃ', lv: 1, exp: 0, hp: 20, mp: 4, gold: 30, inv: [{ id: 'herb', n: 2 }], eq: { weapon: 'club', armor: 'cloth', acc: null },
-    poison: false, flags: {}, map: 'town', x: 9, y: 4, dir: 'up', time: 0, steps: 0, kills: 0 };
+    poison: false, flags: {}, map: 'leaf', x: 6, y: 7, dir: 'up', time: 0, steps: 0, kills: 0, story: newStory(), respawn: { map: 'leaf_home', x: 2, y: 2 }, deaths: 0, questExp: 0 };
 }
 
 // ---------- マップ ----------
@@ -151,7 +200,7 @@ function tileAt(x, y) { const m = Game.map; const row = m.rows[y]; const c = row
 function npcAt(x, y, ignore) {
   return Game.npcs.find(n => n !== ignore && !npcGone(n) && ((n.x === x && n.y === y) || (n.moving && n.tx === x && n.ty === y) || (n.def.big && x >= n.x && x <= n.x + 1 && y >= n.y && y <= n.y + 1)));
 }
-function npcGone(n) { return n.hidden || (n.def.unless && Game.S && Game.S.flags[n.def.unless]); }
+function npcGone(n) { return n.hidden || (n.def.unless && Game.S && Game.S.flags[n.def.unless]) || (n.def.show && Game.S && !n.def.show(Game.S)); }
 function passable(x, y, who) {
   const m = Game.map; if (x < 0 || y < 0 || x >= m.rows[0].length || y >= m.rows.length) return false;
   const t = DATA.tiles[tileAt(x, y)]; if (!t || !t.pass) return false;
@@ -162,8 +211,9 @@ function passable(x, y, who) {
 function loadMap(id, x, y, dir) {
   Game.mapId = id; Game.map = DATA.maps[id];
   Game.p = { x, y, dir: dir || 'down', moving: false, prog: 0, tx: x, ty: y, anim: 0 };
-  Game.npcs = (Game.map.npcs || []).filter(n => !(n.unless && Game.S.flags[n.unless])).map(n => ({ def: n, x: n.x, y: n.y, hx: n.x, hy: n.y, moving: false, prog: 0, tx: n.x, ty: n.y, t: rint(30, 150) }));
+  Game.npcs = (Game.map.npcs || []).filter(n => !(n.unless && Game.S.flags[n.unless]) && !(n.show && !n.show(Game.S))).map(n => ({ def: n, x: n.x, y: n.y, hx: n.x, hy: n.y, moving: false, prog: 0, tx: n.x, ty: n.y, t: rint(30, 150) }));
   Game.noEnc = 3;
+  if (Game.S && Game.S.story && (id === 'elm' || id === 'leaf')) Game.S.story.lastTown = id;
   Audio8.play(Game.map.bgm);
 }
 async function warpTo(id, x, y, dir, sfx = 'door') {
@@ -221,8 +271,8 @@ function onStep() {
   // ワープ
   const w = (Game.map.warps || []).find(w => w.x === p.x && w.y === p.y);
   if (w) {
-    if (w.need && !Game.S.flags[w.need]) {
-      runScript(async () => { await say(w.needMsg); const [dx, dy] = DIRS[p.dir]; p.x -= dx; p.y -= dy; p.tx = p.x; p.ty = p.y; p.dir = { up: 'down', down: 'up', left: 'right', right: 'left' }[p.dir]; });
+    if ((w.need && !Game.S.flags[w.need]) || (w.cond && !w.cond(Game.S)) || !w.to) {
+      runScript(async () => { await say(typeof w.needMsg === 'function' ? w.needMsg(Game.S) : w.needMsg); const [dx, dy] = DIRS[p.dir]; p.x -= dx; p.y -= dy; p.tx = p.x; p.ty = p.y; p.dir = { up: 'down', down: 'up', left: 'right', right: 'left' }[p.dir]; });
       return;
     }
     runScript(() => warpTo(w.to, w.tx, w.ty, w.dir, DATA.tiles[tileAt(p.x, p.y)].spr.startsWith('stairs') ? 'stairs' : 'door'));
@@ -251,6 +301,9 @@ function interact() {
   const ax = p.x + dx, ay = p.y + dy;
   const chest = (Game.map.chests || []).find(c => c.x === ax && c.y === ay);
   if (chest) { runScript(() => openChest(chest)); return; }
+  const ta = DATA.tiles[tileAt(ax, ay)];
+  if (ta && ta.act && DATA.tileActs && DATA.tileActs[ta.act]) { runScript(() => DATA.tileActs[ta.act](G, ax, ay)); return; }
+  if (ta && ta.spr === 'bed' && Game.map.restBed && DATA.tileActs) { runScript(() => DATA.tileActs.bed(G, ax, ay)); return; }
   const sign = (Game.map.signs || []).find(s => s.x === ax && s.y === ay);
   if (sign) { runScript(() => say(sign.text)); return; }
   if ((Game.map.springs || []).some(s => s.x === ax && s.y === ay)) {
@@ -284,6 +337,7 @@ function tileSprite(c, x, y) {
   const t = DATA.tiles[c]; if (!t) return SPR.blank;
   if (t.spr === 'water') return (Game.frame % 96) < 48 ? SPR.water : SPR.water2;
   if (t.spr === 'chest') { const ch = (Game.map.chests || []).find(k => k.x === x && k.y === y); if (ch && Game.S.flags[ch.flag]) return SPR.chestOpen; }
+  if ((t.act === 'herb' || t.act === 'ore') && Game.S.story) { const key = `${Game.mapId}:${x},${y}`; if ((t.act === 'herb' ? Game.S.story.herbSpots : Game.S.story.oreSpots).includes(key)) return t.act === 'herb' ? SPR.herbspotDone : SPR.oreveinDone; }
   return SPR[t.spr] || SPR.blank;
 }
 function fieldDraw() {
@@ -298,7 +352,7 @@ function fieldDraw() {
   // NPC
   const ents = Game.npcs.filter(n => !npcGone(n)).map(n => {
     let x = n.x * TS, y = n.y * TS; if (n.moving) { x += (n.tx - n.x) * n.prog; y += (n.ty - n.y) * n.prog; }
-    return { y, draw: () => { const fr = SPR['npc_' + n.def.spr]; ctx.drawImage(fr[(Game.frame >> 5) % 2], x - cx, y - cy - (n.def.big ? 0 : 2)); } };
+    return { y, draw: () => { const fr = SPR['npc_' + n.def.spr] || SPR.npc_man; ctx.drawImage(fr[(Game.frame >> 5) % 2], x - cx, y - cy - (n.def.big ? 0 : 2)); } };
   });
   const hp = Game.p; const hf = SPR.hero[hp.dir][hp.moving ? ((hp.anim >> 2) % 2) : ((Game.frame >> 5) % 2 && Game.mode === 'field' && !UI.active ? 0 : 0)];
   ents.push({ y: py, draw: () => ctx.drawImage(hf, px - cx, py - cy - 2) });
@@ -364,6 +418,7 @@ async function showStatus() {
     const ch = S.cheat && DATA.cheats[S.cheat.id];
     row('おんけい', ch ? `${ch.name} Lv${S.cheat.stage}` : 'なし', 116);
     drawText(S.poison ? 'じょうたい：どく' : 'じょうたい：ふつう', 10, 128);
+    if (S.story && S.story.rank) { const rk = 'ランク ' + S.story.rank; drawText(rk, 150 - textW(rk) - 10, 128); }
     if ((Game.frame >> 4) % 2 === 0) drawText('▼', 144, 132);
   });
   p.update = b => { if (b === 'A' || b === 'B') { UI.remove(p); p.done(); } };
@@ -379,18 +434,18 @@ async function spellMenuField() {
   if (S.mp < sp.mp) { await say(['MPが たりない！']); return false; }
   if (sp.type === 'heal') { S.mp -= sp.mp; const v = Math.floor(rint(...sp.power) * P.spellMul()); S.hp = Math.min(P.maxhp(), S.hp + v); Audio8.sfx('heal'); await say([`{name}は ${sp.name}を となえた！`, `HPが ${v} かいふくした。`]); return false; }
   if (sp.type === 'return') {
-    if (Game.mapId === 'town') { await say(['ここでは つかえない。']); return false; }
-    S.mp -= sp.mp; await say([`{name}は ${sp.name}を となえた！`]); UI.stack = []; await warpTo('town', 9, 16, 'up', 'magic'); return true;
+    if (atHome()) { await say(['ここでは つかえない。']); return false; }
+    S.mp -= sp.mp; await say([`{name}は ${sp.name}を となえた！`]); UI.stack = []; const h = homeWarp(); await warpTo(h.map, h.x, h.y, h.dir, 'magic'); return true;
   }
   return false;
 }
 async function useItem(id, inBattle) { // 戻り値: {used, msgs, ret}
   const S = Game.S, it = DATA.items[id], e = it.effect || {};
-  if (it.kind === 'key') return { used: false, msgs: id === 'torch' ? ['たいまつは あかあかと', 'もえている。'] : [`${it.name}が やさしく ひかっている。`] };
+  if (it.kind === 'key') return { used: false, msgs: id === 'torch' ? ['たいまつは あかあかと', 'もえている。'] : id === 'gcard' ? [`ギルドカード（ランク ${(S.story && S.story.rank) || 'F'}）`] : id === 'bstone' ? ['まっくろな ませきだ。', 'ぶきみな まりょくを かんじる……'] : id === 'letter' ? ['おうとへの すいせんじょうだ。'] : [`${it.name}が やさしく ひかっている。`] };
   if (it.kind !== 'use') return { used: false, msgs: ['それは そうびひんだ。', 'そうびメニューから', 'そうびしよう。'] };
   if (e.ret) {
     if (inBattle) return { used: false, msgs: ['ここでは つかえない。'] };
-    if (Game.mapId === 'town') return { used: false, msgs: ['ここでは つかえない。'] };
+    if (atHome()) return { used: false, msgs: ['ここでは つかえない。'] };
     Bag.remove(id); return { used: true, msgs: [`{name}は ${it.name}を つかった！`], ret: true };
   }
   Bag.remove(id);
@@ -418,7 +473,7 @@ async function itemMenuField() {
     if (c === 0) {
       if (opts[0] === 'そうびする') { equip(id); Audio8.sfx('ok'); await say([`${it.name}を そうびした。`]); continue; }
       const r = await useItem(id, false); await say(r.msgs);
-      if (r.ret) { UI.stack = []; await warpTo('town', 9, 16, 'up', 'magic'); return true; }
+      if (r.ret) { UI.stack = []; const h = homeWarp(); await warpTo(h.map, h.x, h.y, h.dir, 'magic'); return true; }
     } else {
       if (it.kind === 'key') { await say(['それを すてるなんて', 'とんでもない！']); continue; }
       await say([`${it.name}を すてますか？`], { keep: true });
@@ -454,6 +509,7 @@ async function equipMenu() {
 
 // ---------- お店 ----------
 const Shop = {
+  async sellOnly() { const gp = panel(() => { drawWin(96, 0, 64, 20); const g = Game.S.gold + 'G'; drawText(g, 152 - textW(g), 6); }); await this.sell(); UI.remove(gp); },
   async open(id) {
     const sh = DATA.shops[id], S = Game.S;
     const gp = panel(() => { drawWin(96, 0, 64, 20); const g = S.gold + 'G'; drawText(g, 152 - textW(g), 6); });
@@ -496,7 +552,7 @@ const Shop = {
   async sell() {
     const S = Game.S;
     for (;;) {
-      const list = invItems(it => it.kind !== 'key');
+      const list = invItems(it => it.kind !== 'key' && !it.nosell);
       if (!list.length) { await say(['うれる ものが ないようだね。']); return; }
       const i = await menu({ items: list.map(o => ({ label: DATA.items[o.e.id].name, right: Math.floor(DATA.items[o.e.id].price / 2) + 'G' })), x: 0, y: 20, w: W, maxRows: 6 });
       if (i < 0) return;
@@ -519,7 +575,8 @@ const BlessMenu = {
     if (Cheat.canEvolve() && (Game.frame >> 4) % 2 === 0) drawText('しんかOK', 152 - textW('しんかOK'), 6);
     const n = Cheat.nextStage();
     if (!n) { drawText('さいごの だんかい', 8, 30); return; }
-    drawText(`つぎ Lv${n.g}${n.sealed ? '（ふういん）' : ''}`, 8, 28); if (!n.sealed) drawText(n.desc, 8, 38, 2);
+    drawText(`つぎ Lv${n.g}${n.chapter ? `（だい${n.chapter}しょう いこう）` : n.sealed ? '（ふういん）' : ''}`, 8, 28); if (!n.sealed || n.chapter) drawText(n.desc, 8, 38, 2);
+    if (n.chapter) { drawText('この しょうでは しんか できない', 8, 50, 2); return; }
     Cheat.needList().slice(0, 3).forEach((r, i) => { const ok = r.have >= r.need; drawText(`${ok ? '◆' : '・'}${r.label}`, 8, 50 + i * 10, ok ? 3 : 2); const v = `${Math.min(r.have, r.need)}/${r.need}`; drawText(v, 152 - textW(v), 50 + i * 10, ok ? 3 : 2); });
   },
   items() {
@@ -538,7 +595,7 @@ const BlessMenu = {
       const i = await menu({ items, x: 0, y: 84, w: 88, rowH: 12, sel, allowDisabled: true });
       if (i < 0) break; sel = i;
       const k = items[i].key;
-      if (items[i].disabled) { Audio8.sfx('bump'); if (k === 'evolve') await say(['まだ しんかの じょうけんを', 'みたしていない。']); else if (k === 'alloc') await say(['Lv10に しんかすると', 'ふりわけが できる。']); else await say(['Lv10に しんかすると', 'つかえる。']); continue; }
+      if (items[i].disabled) { Audio8.sfx('bump'); if (k === 'evolve') { const n = Cheat.nextStage(); await say(n && n.chapter ? ['この しんかは', `だい${n.chapter}しょう いこうで`, 'かいほうされる。'] : ['まだ しんかの じょうけんを', 'みたしていない。']); } else if (k === 'alloc') await say(['Lv10に しんかすると', 'ふりわけが できる。']); else await say(['Lv10に しんかすると', 'つかえる。']); continue; }
       if (k === 'evolve') await this.evolve();
       if (k === 'alloc') await this.alloc();
       if (k === 'skills') await this.skills();

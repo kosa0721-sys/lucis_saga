@@ -11,11 +11,12 @@ DATA.cheats = {
     stages: {
       1:  { eff: { expMul: 3 }, desc: 'せんとうの けいけんち×3' },
       10: { need: { lv: 10, kinds: 5 }, eff: { pointsPerLv: 2 }, desc: 'Lvアップごとに ふりわけ+2' },
-      20: { need: { lv: 20, kills: 100, bossKinds: 1 }, eff: { expMul: 5 }, desc: 'けいけんち×5' },
+      // #stxw5g: 段階20 は 第2章 以降（第1章では 解放しない。条件の 目安だけ 表示）
+      20: { need: { lv: 20, kills: 100, bossKinds: 1 }, sealed: true, chapter: 2, eff: { expMul: 5 }, desc: 'けいけんち×5' },
       30: { need: { lv: 30 }, sealed: true, desc: '（ふういん）' },
       40: { need: { lv: 40 }, sealed: true, desc: '（ふういん）' },
       50: { need: { lv: 50 }, sealed: true, desc: '（ふういん）' },
-      60: { need: { lv: 60 }, sealed: true, eff: { maxLv: 150 }, desc: 'レベルじょうげん 150' },
+      60: { need: { lv: 60 }, sealed: true, desc: '（ふういん）' }, // 旧「Lv150 解放」は 廃止（全恩恵 Lv999・growth_system_design v2）
     } },
   predator: { id: 'predator', name: '捕食者', kana: 'ほしょくしゃ', alias: 'プレデター',
     lines: ['まものの わざを おぼえる', 'わざと たいせいで たたかう'],
@@ -30,7 +31,8 @@ DATA.cheats = {
     lines: ['そうびを +10まで きょうか', 'さいきょうの ぶぐで たたかう'],
     stages: {
       1:  { eff: { enhMax: 10, starter: { ore: 3 } }, desc: 'そうび きょうか +10まで' },
-      10: { need: { lv: 10, enhKinds: 5 }, eff: { dismantle: true }, desc: 'そうびを ぶんかいできる' },
+      // #stxw5g: Lv10 しんか条件は「累計5段階 強化」（ぶんかい→さいきょうか では ふえない）
+      10: { need: { lv: 10, enhSteps: 5 }, eff: { dismantle: true }, desc: 'そうびを ぶんかいできる' },
       20: { need: { lv: 20 }, sealed: true, eff: { enhMax: 20 }, desc: '（ふういん）' },
       30: { need: { lv: 30 }, sealed: true, eff: { enhMax: 30 }, desc: '（ふういん）' },
       40: { need: { lv: 40 }, sealed: true, desc: '（ふういん）' }, 50: { need: { lv: 50 }, sealed: true, desc: '（ふういん）' },
@@ -39,7 +41,7 @@ DATA.cheats = {
 };
 // 共通の 上限ルール
 DATA.cheatCaps = { drainRate: 0.15, reduceMax: 0.40, critMax: 0.50, endurePerBattle: 1 };
-DATA.needLabel = { lv: 'Lv', kinds: 'たおした しゅるい', kills: 'たおした かず', bossKinds: 'ボス', skills: 'おぼえた わざ', enhKinds: 'きょうかした そうび' };
+DATA.needLabel = { lv: 'Lv', kinds: 'たおした しゅるい', kills: 'たおした かず', bossKinds: 'ボス', skills: 'おぼえた わざ', enhKinds: 'きょうかした そうび', enhSteps: 'きょうか るいけい' };
 
 // ---------- 捕食技（GDDの 9たいに 対応） ----------
 // type: heal / multi / drain / poison / crit / endure / mpdrain / wall / breath
@@ -53,6 +55,16 @@ DATA.predSkills = {
   absorb:  { name: 'まりょくきゅうしゅう', from: 'mage', mp: 0,  type: 'mpdrain', power: [2, 4], mpGain: [3, 5], desc: 'てきに こダメージ＋MPを すう' },
   wall:    { name: 'てっぺき',           from: 'golem',  mp: 4,  type: 'wall',    reduce: 0.4, turns: 2, desc: '2ターン ダメージ40%けいげん' },
   doom:    { name: 'しゅうえんのいぶき', from: 'dragon', mp: 10, type: 'breath',  power: [40, 52], desc: 'きょうりょくな ブレス' },
+  // 第1章の 追加まもの
+  charge:  { name: 'もうしん',           from: 'boar',   mp: 4,  type: 'charge',  mul: 1.6, recoil: 0.1, desc: '1.6ばいの とっしん（はんどう 1わり）' },
+  fang:    { name: 'はやてのきば',       from: 'wolf',   mp: 4,  type: 'multi',   mul: 0.6, hits: 3, desc: '0.6ばいの こうげきを 3かい' },
+  heavy:   { name: 'ごうわんいちげき',   from: 'hob',    mp: 6,  type: 'crit',    mul: 1.6, crit: 0.25, desc: '1.6ばい・かいしん25%の いちげき' },
+  roar:    { name: 'とうそつのさけび',   from: 'leader', mp: 5,  type: 'buff',    atkMul: 1.3, turns: 3, desc: '3ターン こうげき1.3ばい' },
+};
+// ---------- 捕食者の パッシブ（アクティブ技とは べつ・わく不要） ----------
+// growth_system_design v2: ミラージュスライム「成長促進」×1.5。ほかの 経験値ばいりつとは 重ならない（いちばん 大きい ものを つかう）
+DATA.predPassives = {
+  growthBoost: { name: '成長促進', from: 'mirage', expMul: 1.5, desc: 'せんとうの けいけんち×1.5（かさならない）' },
 };
 // ---------- 神匠の そざい ----------
 DATA.materials = {
@@ -62,12 +74,16 @@ DATA.materials = {
   gobF:   { name: 'ゴブリンの牙', from: 'goblin' }, bone:  { name: '不死の骨',   from: 'skel' },
   manaC:  { name: '魔力結晶',     from: 'mage' },   hardS: { name: '硬質魔石',   from: 'golem' },
   soul:   { name: '神竜の魂',     from: 'dragon' },
+  boarT:  { name: 'イノシシの牙', from: 'boar' },   wolfF: { name: 'ウルフの毛皮', from: 'wolf' },
+  phantom:{ name: '幻影の核',     from: 'mirage' }, hobH:  { name: '鬼の角',       from: 'hob' },
+  leadB:  { name: '統率の徽章',   from: 'leader' },
 };
 DATA.matDrop = { own: 0.5, ore: 0.5 }; // まものごとの そざい / てっこうせき の ドロップ率
 // きょうか: +1ごとに 基本性能 +10%（+5=1.5ばい, +10=2.0ばい）。せいこう率 100%。
 DATA.enh = {
   mulPer: 0.1,
-  cost(t) { return { ore: Math.ceil(t / 2), mon: t >= 6 ? t - 5 : 0, gold: 10 * t * t }; }, // t = きょうか後の 段階
+  // t = きょうか後の 段階。#stxw5g: +1〜+5 は 費用 半額（てっこうせき・ゴールド）
+  cost(t) { const c = { ore: Math.ceil(t / 2), mon: t >= 6 ? t - 5 : 0, gold: 10 * t * t }; if (t <= 5) { c.ore = Math.ceil(c.ore / 2); c.gold = Math.floor(c.gold / 2); } return c; },
   refund: 0.5, // ぶんかい: 投入した てっこうせき・そざいの 半分（切りすて）＋ 100G以上の そうびは てっこうせき1
 };
 
@@ -92,6 +108,7 @@ const Cheat = {
     if (key === 'bossKinds') return k.distinctKills.filter(id => DATA.monsters[id] && DATA.monsters[id].boss).length;
     if (key === 'skills') return c.learnedSkills.length;
     if (key === 'enhKinds') return c.enhancedKinds.length;
+    if (key === 'enhSteps') return c.enhSteps || 0;
     return 0;
   },
   needList() { const n = this.nextStage(); if (!n) return []; return Object.keys(n.need || {}).map(k => ({ k, label: DATA.needLabel[k] || k, have: this.progress(k), need: n.need[k] })); },
@@ -103,7 +120,15 @@ const Cheat = {
     return true;
   },
   // ---- 超成長
-  expMul() { return this.is('growth') ? (this.eff('expMul') || 1) : 1; },
+  // 戦闘EXPの 最終ばいりつ = max(1, 恩恵固有, パッシブ, そうび)（growth_system_design v2・重ねがけしない）。秘薬は 未実装
+  expInfo() {
+    const c = [[1, '']];
+    if (this.is('growth')) c.push([this.eff('expMul') || 1, this.def().name]);
+    if (this.is('predator')) for (const k of this.st().learnedPassives || []) { const p = DATA.predPassives[k]; if (p && p.expMul) c.push([p.expMul, p.name]); }
+    if (typeof P !== 'undefined' && P.acc() === 'exp15') c.push([1.5, DATA.items.ring.name]);
+    return c.reduce((a, b) => (b[0] > a[0] ? b : a));
+  },
+  expMul() { return this.expInfo()[0]; },
   grantPoints() { // Lv2 以降の 1レベルごとに +2（さかのぼり・二重付与なし: ptLv まで 付与ずみ）
     const c = this.st(), per = this.is('growth') ? (this.eff('pointsPerLv') || 0) : 0; if (!per) return 0;
     let got = 0; if (c.ptLv < 1) c.ptLv = 1;
@@ -113,10 +138,19 @@ const Cheat = {
   allocate(k) { const c = this.st(); if (c.allocatedPoints <= 0 || !(k in c.allocated)) return false; c.allocatedPoints--; c.allocated[k]++; return true; },
   // ---- 捕食者
   slots() { return this.is('predator') ? (this.eff('slots') || 0) : 0; },
-  skillFor(monId) { return Object.keys(DATA.predSkills).find(k => DATA.predSkills[k].from === monId); },
+  baseOf(monId) { const m = DATA.monsters[monId]; return (m && m.base) || monId; }, // 強化個体 → もとの まもの
+  skillFor(monId) { const b = this.baseOf(monId); return Object.keys(DATA.predSkills).find(k => DATA.predSkills[k].from === b); },
+  passiveFor(monId) { const b = this.baseOf(monId); return Object.keys(DATA.predPassives).find(k => DATA.predPassives[k].from === b); },
   tryLearn(monId) { // 戦闘勝利時。おぼえたら スキルID
     if (!this.is('predator')) return null;
-    const c = this.st(), sk = this.skillFor(monId); if (!sk || c.learnedSkills.includes(sk)) return null;
+    const c = this.st(), pa = this.passiveFor(monId);
+    if (pa) { // パッシブ（成長促進）: 習得率は アクティブと 同じ・天井あり
+      if (c.learnedPassives.includes(pa)) return null;
+      const a = c.counters.captureAttempts; a[monId] = (a[monId] || 0) + 1;
+      if (!(a[monId] >= (this.eff('pity') || 5) || rnd() < (this.eff('rate') || 0))) return null;
+      c.learnedPassives.push(pa); return { passive: pa };
+    }
+    const sk = this.skillFor(monId); if (!sk || c.learnedSkills.includes(sk)) return null;
     const a = c.counters.captureAttempts; a[monId] = (a[monId] || 0) + 1;
     const first = monId === 'slime' && !c.unlockFlags.firstSlime; // 最初の スライムは 確定
     const ok = first || a[monId] >= (this.eff('pity') || 5) || rnd() < (this.eff('rate') || 0);
@@ -160,6 +194,8 @@ const Cheat = {
     st.mats.ore -= c.ore; for (let n = c.mon; n > 0; n--) { const k = this.monMats()[0]; st.mats[k]--; }
     Game.S.gold -= c.gold;
     st.enh[id] = this.enhOf(id) + 1;
+    // 累計きょうか段階: その そうびで はじめて とどいた 段階だけ 数える（ぶんかい→さいきょうか では ふえない）
+    st.enhPeak = st.enhPeak || {}; if (st.enh[id] > (st.enhPeak[id] || 0)) { st.enhPeak[id] = st.enh[id]; st.enhSteps = (st.enhSteps || 0) + 1; }
     if (!st.enhancedKinds.includes(id)) st.enhancedKinds.push(id);
     return true;
   },
@@ -189,7 +225,7 @@ const Cheat = {
   },
   dropMats(monId) { // 神匠のみ
     if (!this.is('godsmith')) return [];
-    const out = [], own = Object.keys(DATA.materials).find(k => DATA.materials[k].from === monId);
+    const b = this.baseOf(monId), out = [], own = Object.keys(DATA.materials).find(k => DATA.materials[k].from === b);
     if (own && rnd() < DATA.matDrop.own) { this.addMat(own); out.push(own); }
     if (rnd() < DATA.matDrop.ore) { this.addMat('ore'); out.push('ore'); }
     return out;
@@ -205,6 +241,12 @@ const Cheat = {
     c.learnedSkills = c.learnedSkills.filter(k => DATA.predSkills[k]);
     c.equippedSkills = c.equippedSkills.filter(k => c.learnedSkills.includes(k)).filter((k, i, a) => a.indexOf(k) === i);
     c.ptLv = num(c.ptLv, 1);
+    c.learnedPassives = arr(c.learnedPassives).filter(k => DATA.predPassives[k]);
+    // v4: 累計きょうか段階（enhSteps）と そうびごとの 最高到達（enhPeak）。旧セーブは いまの きょうか値から 復元
+    c.enhPeak = obj(c.enhPeak); for (const k in c.enhPeak) { if (!DATA.items[k]) delete c.enhPeak[k]; else c.enhPeak[k] = Math.min(30, num(c.enhPeak[k], 0)); }
+    for (const k in c.enh) if ((c.enhPeak[k] || 0) < c.enh[k]) c.enhPeak[k] = c.enh[k];
+    const peakSum = Object.values(c.enhPeak).reduce((a, b) => a + b, 0);
+    c.enhSteps = Math.max(num(c.enhSteps, 0), peakSum);
     return c;
   },
 };
