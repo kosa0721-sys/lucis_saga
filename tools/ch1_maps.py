@@ -26,6 +26,7 @@ class M:
     def house(s, x, y, w, door_dx, roof_h=2):
         """屋根(R) roof_h 行 + 正面のかべ(H) 1行。door_dx: 左端からの とびら位置（D）"""
         s.rect(x, y, w, roof_h, 'R'); s.hline(x, x + w - 1, y + roof_h, 'H'); s.set(x + door_dx, y + roof_h, 'D')
+        s.__dict__.setdefault('houses', []).append((x, y, w, roof_h + 1))
         return (x + door_dx, y + roof_h)
     def rows(s): return [''.join(r) for r in s.g]
 
@@ -178,6 +179,40 @@ for x in range(4, 20):
 b3.set(12, 9, 'g'); b3.set(11, 9, 'g'); b3.set(13, 9, 'g')
 maps['cave3'] = b3
 
+# ================= 建物スプライト（原画 assets/maps/buildings_reference_approved.png から 切り出した 1枚絵）=================
+# 描画は assets/buildings/<spr>.png を 等倍で 1枚ずつ。とびらの 中心 = とびらタイルの 中心、とびらの 下端 ≒ とびら行の 下端。
+# 当たり判定は 描画サイズと 分離: 不透明ピクセルが タイルの 50% 以上（屋根の 先端行より 下は 20% 以上）を おおう タイル = H（かべ）、とびら = D。ワープ座標は 変えない。
+BLD_SPR = {'leaf_elder': 'elder_house', 'leaf_house': 'house', 'leaf_home': 'house', 'leaf_shop': 'item_shop',
+           'elm_guild': 'guild', 'elm_inn': 'inn', 'elm_weapon': 'weapon_shop', 'elm_armor': 'armor_shop',
+           'elm_smith': 'smithy', 'elm_item': 'item_shop', 'elm_house': 'house', 'elm_house2': 'house'}
+BLD_DOOR_DROP = 3     # スプライト下端が とびら行の 下端より 何px 下に はみ出すか（石段の ぶん）
+TS = 16
+def place_buildings(m, doors):
+    from PIL import Image
+    root = os.path.join(os.path.dirname(__file__), '..', 'assets', 'buildings')
+    for (x, y, w, h) in getattr(m, 'houses', []):        # 旧タイル建物の 矩形は いったん 草に もどす
+        m.rect(x, y, w, h, '.')
+    out = []
+    for bid, (dx, dy) in doors.items():
+        spr = BLD_SPR[bid]; im = Image.open(os.path.join(root, spr + '.png')).convert('RGBA')
+        iw, ih = im.size; a = im.getchannel('A').load()
+        px = dx * TS + TS // 2 - iw // 2; py = (dy + 1) * TS + BLD_DOOR_DROP - ih
+        cov = {}
+        for j in range(ih):
+            for i in range(iw):
+                if a[i, j] > 0:
+                    k = ((px + i) // TS, (py + j) // TS); cov[k] = cov.get(k, 0) + 1
+        solid = sorted(k for k, n in cov.items() if n * 2 >= TS * TS and k[1] <= dy)
+        top = min(k[1] for k in solid)                    # 屋根の 先っぽより 下（かべの 横）は 20% 以上で かべ扱い（キャラが かべに めりこんで かくれないように）
+        solid = sorted(set(solid) | {k for k, n in cov.items() if n * 5 >= TS * TS and top <= k[1] <= dy})
+        solid = [k for k in solid if m.get(*k) in PASS]      # 木などの もともと 通れない タイルは そのまま（見た目も のこす）
+        for (tx, ty) in solid: m.set(tx, ty, 'H')
+        m.set(dx, dy, 'D')
+        out.append({'id': bid, 'spr': spr, 'x': px, 'y': py, 'w': iw, 'h': ih, 'door': [dx, dy], 'solid': [list(k) for k in solid if k != (dx, dy)]})
+    return out
+buildings = {'leaf': place_buildings(lv, {'leaf_elder': d_elder, 'leaf_house': d_house, 'leaf_home': d_home, 'leaf_shop': d_lshop}),
+             'elm': place_buildings(el, {'elm_guild': d_guild, 'elm_inn': d_inn, 'elm_weapon': d_weap, 'elm_armor': d_arm, 'elm_smith': d_smith, 'elm_item': d_item, 'elm_house': d_eh1, 'elm_house2': d_eh2})}
+
 # ---------------- 検証 ----------------
 def walk(m, start):
     q = deque([start]); seen = {start}
@@ -193,7 +228,7 @@ info = {'doors': {'leaf': {'leaf_elder': d_elder, 'leaf_house': d_house, 'leaf_h
         'inner': door}
 if __name__ == '__main__':
     out = {k: v.rows() for k, v in maps.items()}
-    js = ['// ===== 第1章 マップ（tools/ch1_maps.py で 生成。手で 直すときは 生成スクリプトを 直して 再生成） =====', "'use strict';", 'DATA.ch1Rows = ' + json.dumps(out, ensure_ascii=False, indent=0) + ';', 'DATA.ch1Doors = ' + json.dumps(info, ensure_ascii=False) + ';']
+    js = ['// ===== 第1章 マップ（tools/ch1_maps.py で 生成。手で 直すときは 生成スクリプトを 直して 再生成） =====', "'use strict';", 'DATA.ch1Rows = ' + json.dumps(out, ensure_ascii=False, indent=0) + ';', 'DATA.ch1Doors = ' + json.dumps(info, ensure_ascii=False) + ';', 'DATA.ch1Buildings = ' + json.dumps(buildings, ensure_ascii=False) + ';']
     p = os.path.join(os.path.dirname(__file__), '..', 'js', 'ch1_maps.js'); open(p, 'w').write('\n'.join(js) + '\n')
     for k, m in maps.items():
         print(f'== {k} {m.w}x{m.h}')

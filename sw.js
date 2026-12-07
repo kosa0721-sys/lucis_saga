@@ -1,8 +1,9 @@
-const CACHE_NAME = 'lucis-saga-v13';
-const V = '?v=13';
+const CACHE_NAME = 'lucis-saga-v14';
+const V = '?v=14';
 const ASSETS = ['./', './index.html', './style.css' + V, './manifest.json',
-  ...['font', 'sprites', 'gfx_approved', 'gfx_buildings', 'data', 'cheats', 'ch1_maps', 'chapter1', 'cg', 'audio', 'core', 'ui', 'game', 'battle', 'main'].map(n => `./js/${n}.js${V}`),
-  './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-192.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-48.png', './assets/ui_top.webp' + V, './assets/ui_bottom.webp' + V, './assets/ui_corners.png' + V, './assets/title_320.png' + V, './assets/opening/01_overtime_320.png' + V, './assets/opening/02_truck_accident_320.png' + V, './assets/opening/03_goddess_320.png' + V, './assets/opening/04_reincarnation_320.png' + V];
+  ...['font', 'sprites', 'gfx_approved', 'data', 'cheats', 'ch1_maps', 'chapter1', 'cg', 'audio', 'core', 'ui', 'game', 'battle', 'main'].map(n => `./js/${n}.js${V}`),
+  './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-192.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-48.png', './assets/ui_top.webp' + V, './assets/ui_bottom.webp' + V, './assets/ui_corners.png' + V, './assets/title_320.png' + V, './assets/opening/01_overtime_320.png' + V, './assets/opening/02_truck_accident_320.png' + V, './assets/opening/03_goddess_320.png' + V, './assets/opening/04_reincarnation_320.png' + V,
+  ...['house', 'guild', 'inn', 'item_shop', 'weapon_shop', 'armor_shop', 'smithy', 'elder_house'].map(n => `./assets/buildings/${n}.png${V}`)];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });

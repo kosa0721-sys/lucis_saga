@@ -335,7 +335,7 @@ function camera() {
 }
 function tileSprite(c, x, y) {
   const t = DATA.tiles[c]; if (!t) return SPR.blank;
-  if (SPR.bld && SPR.bld[Game.mapId] && (t.spr === 'roof' || t.spr === 'hwall' || t.spr === 'hdoor')) { const b = SPR.bld[Game.mapId][x + ',' + y]; if (b) return b; } // 第1章の 建物外観（承認デザイン）
+  if (Game.map.buildings && (t.spr === 'roof' || t.spr === 'hwall' || t.spr === 'hdoor')) return SPR[DATA.tiles['.'].spr] || SPR.blank; // 建物の 足もとは 草（外観は 1枚絵で 上から 描く）
   if (t.spr === 'water') return (Game.frame % 96) < 48 ? SPR.water : SPR.water2;
   if (SPR.ts_roofMidC && (t.spr === 'roof' || t.spr === 'hwall')) return buildingTile(t.spr, x, y);
   if (t.spr === 'path' && Game.mapId === 'elm' && SPR.ts_pathTown) return SPR.ts_pathTown; // 商業都市エルムは 石だたみ
@@ -356,6 +356,15 @@ function buildingTile(kind, x, y) {
   if (!wl(sp(x + 1, y))) return SPR.ts_hwallR || SPR.hwall;
   return (x % 2 ? SPR.ts_hwallWin : SPR.ts_hwallPlain) || SPR.hwall;
 }
+// 第1章の 建物スプライト（assets/buildings/*.png・原画を 等倍縮小＋4階調化したもの）。ピクセルは そのまま 等倍で 描く
+const BLD_IMG = {};
+function buildingImg(name) {
+  let im = BLD_IMG[name];
+  if (!im) { im = BLD_IMG[name] = new Image(); im.onload = () => { im.ok = true; }; im.onerror = () => { im.ok = false; }; im.src = `assets/buildings/${name}.png?v=14`; }
+  return im;
+}
+function preloadBuildings() { for (const n of ['house', 'guild', 'inn', 'item_shop', 'weapon_shop', 'armor_shop', 'smithy', 'elder_house']) buildingImg(n); }
+preloadBuildings();
 function fieldDraw() {
   const { cx, cy, px, py } = camera(), m = Game.map;
   const sx = Game.shake ? ((Game.shake & 4) ? 2 : -2) : 0;
@@ -370,6 +379,8 @@ function fieldDraw() {
     let x = n.x * TS, y = n.y * TS; if (n.moving) { x += (n.tx - n.x) * n.prog; y += (n.ty - n.y) * n.prog; }
     return { y, draw: () => { const D = SPR['npcd_' + n.def.spr], fr = (D && D[n.face || n.dir || 'down']) || SPR['npc_' + n.def.spr] || SPR.npc_man, img = fr[(Game.frame >> 5) % 2]; ctx.drawImage(img, x - cx, y - cy - (n.def.big ? 0 : 2) - Math.max(0, img.height - 16)); } };
   });
+  // 建物（原画から 切り出した 1枚絵）: とびら行の 下端で 前後を きめる（同じ行の キャラより 手前）
+  for (const b of (m.buildings || [])) { const img = buildingImg(b.spr); if (img.ok) ents.push({ y: b.door[1] * TS + 0.5, draw: () => ctx.drawImage(img, b.x - cx, b.y - cy) }); }
   const hp = Game.p; const hf = SPR.hero[hp.dir][hp.moving ? ((hp.anim >> 2) % 2) : ((Game.frame >> 5) % 2 && Game.mode === 'field' && !UI.active ? 0 : 0)];
   ents.push({ y: py, draw: () => ctx.drawImage(hf, px - cx, py - cy - 2 - Math.max(0, hf.height - 16)) });
   ents.sort((a, b) => a.y - b.y).forEach(e => e.draw());

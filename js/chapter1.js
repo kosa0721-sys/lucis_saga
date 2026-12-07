@@ -102,7 +102,7 @@ Object.assign(DATA.tiles, {
     DATA.maps[inMap] = Object.assign({ name, bgm, fill: 'W', safe: true, rows: R[inMap === 'elm_house2' ? 'elm_house' : inMap], warps: [{ x: ix, y: iy, to: outMap, tx: ox, ty: oy + 1, dir: 'down' }], npcs: [] }, extra);
     (DATA.maps[outMap].warps = DATA.maps[outMap].warps || []).push({ x: ox, y: oy, to: inMap, tx: ix, ty: iy - 1, dir: 'up' });
   };
-  DATA.maps.leaf = { name: 'リーフ村', bgm: 'town', fill: 'T', safe: true, rows: R.leaf, warps: [
+  DATA.maps.leaf = { name: 'リーフ村', bgm: 'town', fill: 'T', safe: true, rows: R.leaf, buildings: DATA.ch1Buildings.leaf, warps: [
       { x: 11, y: 23, to: 'forest', tx: 5, ty: 1, dir: 'down' }],
     npcs: [
       { id: 'moran', x: 6, y: 6, spr: 'moran', talk: 'moran', show: S => S.story.step < 10 || S.story.step >= 11 },
@@ -136,7 +136,7 @@ Object.assign(DATA.tiles, {
     herbs: [[3, 5], [12, 4], [2, 12], [13, 13], [7, 15]],
     npcs: [{ id: 'lilyF', x: 35, y: 20, spr: 'lily', talk: 'lilyForest', unless: 'c1_lily' }] };
 
-  DATA.maps.elm = { name: '商業都市エルム', bgm: 'town', fill: 'T', safe: true, rows: R.elm,
+  DATA.maps.elm = { name: '商業都市エルム', bgm: 'town', fill: 'T', safe: true, rows: R.elm, buildings: DATA.ch1Buildings.elm,
     warps: [
       { x: 20, y: 31, to: 'forest', tx: 34, ty: 1, dir: 'down' },
       { x: 0, y: 16, to: 'wcave1', tx: 14, ty: 26, dir: 'up', cond: S => S.story.step >= 7, needMsg: ['もんばん「にしは わすれのどうくつ。', 'ギルドの ちょうさいらいが', 'ないと とおせないぞ」'] },

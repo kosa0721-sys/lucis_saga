@@ -30,11 +30,12 @@
 python3 -m http.server 8877 --bind 127.0.0.1
 ```
 
-ブラウザで http://127.0.0.1:8877/ を 開く（キャッシュは `?v=13` / Service Worker `lucis-saga-v13`）。
+ブラウザで http://127.0.0.1:8877/ を 開く（キャッシュは `?v=14` / Service Worker `lucis-saga-v14`）。
 
 ### 追加ファイル
 - `js/ch1_maps.js` … 第1章マップ（`tools/ch1_maps.py` で 生成）
 - `js/chapter1.js` … 第1章の 進行・依頼・マップ接続
+- `assets/buildings/*.png` … 第1章の 建物外観 8種（承認原画 `assets/maps/buildings_reference_approved.png` から `tools/buildings_cut.py` で 切り出し: 背景透過・1/4 等倍縮小・4階調化のみ。原寸の 切り出しは `assets/buildings/src/`）
 - `js/cheats.js` … 3つの 恩恵（超成長・捕食者・神匠）
 - `docs/` … 参照した 設計メモ（プロローグ台本・第1章シナリオ / マップ / バランス・成長v2）
 
