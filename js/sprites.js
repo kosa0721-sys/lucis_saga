@@ -1072,7 +1072,7 @@ function buildIcon() { // タイトル用の剣
   const r = new Raster(16, 48); r.rect(6, 0, 4, 32, 0); r.line(8, 2, 8, 30, 1); r.rect(1, 32, 14, 3, 2); r.rect(6, 35, 4, 9, 2); r.ell(8, 45, 3, 2.5, 1); r.outline(3);
   SPR.sword = r.canvas();
 }
-function buildSprites() { buildTiles(); buildChars(); buildMonsters(); buildIcon(); if (typeof buildCh1Tiles === 'function') { buildCh1Tiles(); buildCh1Chars(); buildCh1Monsters(); } if (typeof GFX_APPROVED !== 'undefined') buildApprovedGfx(); }
+function buildSprites() { buildTiles(); buildChars(); buildMonsters(); buildIcon(); if (typeof buildCh1Tiles === 'function') { buildCh1Tiles(); buildCh1Chars(); buildCh1Monsters(); } if (typeof GFX_APPROVED !== 'undefined') buildApprovedGfx(); if (typeof GFX_BUILDINGS !== 'undefined') buildBuildingGfx(); }
 // ================= 第1章: 主要NPC（#nro0vi の 8人）・追加タイル・追加モンスター =================
 // 承認原画（character_sprites_reference_approved.png 等）の 髪型・衣装・シルエットの 特徴を 16x16・緑4階調に 落とした 暫定ドット。
 // 原画そのものは スプライトに しない。原画からの 精密な 差し替えは 残課題（README / 報告参照）。
@@ -1180,4 +1180,25 @@ function buildApprovedGfx() {
   for (const k in C) if (k !== 'hero') { const D = four(C[k]); SPR['npcd_' + k] = D; SPR['npc_' + k] = D.down; }
   // 新規魔物 5種（戦闘用）
   for (const k in G.mons) SPR['mon_' + k] = gfxRaster(G.mons[k]).canvas();
+}
+
+// ================= 第1章 建物外観（リーフ村・エルム）: js/gfx_buildings.js（tools/buildings_gen.py が 生成） =================
+// 建物 1棟ぶんの 正面絵を 16x16 に 切りわけ、草地の うえに 合成して SPR.bld[マップ]['x,y'] へ。
+// マップ配列（R/H/D）・当たり判定・入口ワープは そのまま。描画だけ 差し替える。
+function buildBuildingGfx() {
+  const B = GFX_BUILDINGS, ground = SPR.grass, full = {};
+  for (const k in B.facades) full[k] = gfxRaster(B.facades[k]).canvas();
+  SPR.bld = {};
+  for (const mp in B.place) {
+    const M = SPR.bld[mp] = {};
+    for (const b of B.place[mp]) {
+      const src = full[b.key]; if (!src) continue;
+      for (let j = 0; j < b.h; j++) for (let i = 0; i < b.w; i++) {
+        const cv = mkCanvas(16, 16), c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
+        if (ground) c.drawImage(ground, 0, 0);
+        c.drawImage(src, i * 16, j * 16, 16, 16, 0, 0, 16, 16);
+        M[(b.x + i) + ',' + (b.y + j)] = cv;
+      }
+    }
+  }
 }

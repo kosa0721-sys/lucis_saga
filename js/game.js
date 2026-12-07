@@ -335,6 +335,7 @@ function camera() {
 }
 function tileSprite(c, x, y) {
   const t = DATA.tiles[c]; if (!t) return SPR.blank;
+  if (SPR.bld && SPR.bld[Game.mapId] && (t.spr === 'roof' || t.spr === 'hwall' || t.spr === 'hdoor')) { const b = SPR.bld[Game.mapId][x + ',' + y]; if (b) return b; } // 第1章の 建物外観（承認デザイン）
   if (t.spr === 'water') return (Game.frame % 96) < 48 ? SPR.water : SPR.water2;
   if (SPR.ts_roofMidC && (t.spr === 'roof' || t.spr === 'hwall')) return buildingTile(t.spr, x, y);
   if (t.spr === 'path' && Game.mapId === 'elm' && SPR.ts_pathTown) return SPR.ts_pathTown; // 商業都市エルムは 石だたみ
