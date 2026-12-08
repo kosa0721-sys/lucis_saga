@@ -193,6 +193,9 @@ Object.assign(DATA.shops, {
 });
 
 // ---------- 小さな 共通処理 ----------
+// 第1章 章末イベントCG（承認原画 chapter1_ending_approved.png → プロローグCGと同じ規則で 320x288・緑4階調）
+DATA.ch1EndScene = { id: 'c1_end', img: 'assets/scenes/chapter1_ending_320.png?v=18', script: ['（さて……次は', 'どんな冒険が待っているんだろうな）'] };
+
 const C1 = {
   step(n) { const s = ST(); if (s.step < n) s.step = n; for (let i = 1; i <= s.step; i++) Game.S.flags['c1s' + i] = true; },
   // 依頼の 報酬: 完了フラグと 報酬を 1度に 書いて すぐ 保存（二重取得の 防止）
@@ -517,7 +520,9 @@ Object.assign(DATA.events, {
     if (!G.has('letter')) Bag.add('letter'); G.sfx('item'); await G.say(['{name}は 推薦状を うけとった！']);
     await G.say(['ガルド「その ませき、みせてみな。', '……こんな真っ黒な魔石は', '見たことがねえ」']);
     await G.say(['{name}「この世界には', 'まだ知らないことが', 'たくさんありそうだな」']);
+    const wasCleared = !!Game.S.flags.c1_clear; // 旧クリア済みセーブでは 章末CGを 再生しない
     C1.step(12); Game.S.flags.c1_clear = true; if (!Game.S.c1ClearTime) Game.S.c1ClearTime = Game.S.time; G.saveAuto();
+    if (!wasCleared) await G.chapterEndCG(); // 章末イベントCG（保存のあと・章クリア画面の前）
     await G.chapterClear();
   },
 });

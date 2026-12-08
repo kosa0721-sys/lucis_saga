@@ -9,7 +9,7 @@ const Title = {
   },
   get artReady() { return !!(this.art && this.art.ok); },
   enabled(i) { return i !== 1 || !!loadSave(); },
-  enter() { Game.mode = 'title'; this.loadArt(); CG.preload(DATA.introScenes); this.sel = loadSave() ? 1 : 0; this.t = 0; Audio8.play('title'); },
+  enter() { Game.mode = 'title'; this.loadArt(); CG.preload(DATA.introScenes); CG.preload([DATA.ch1EndScene]); this.sel = loadSave() ? 1 : 0; this.t = 0; Audio8.play('title'); },
   update() {
     this.t++;
     const b = Input.take(); if (!b) return;
@@ -91,6 +91,27 @@ const ChapterCard = {
     await fadeOut();
   },
   draw() { fillScreen(3); this.lines.forEach((l, i) => drawText(l, Math.round(80 - textW(l) / 2), 60 - this.lines.length * 6 + i * 14, i === 0 ? 1 : 0)); },
+};
+// ---------- 第1章 章末イベントCG（章クリア画面の まえ。表示方式・画面比率・2行窓は プロローグCGと同じ） ----------
+const ChapterEndCG = {
+  scene: null,
+  get artReady() { return !!(this.scene && CG.ready(this.scene)); },
+  async run() {
+    const S = Game.S, sc = DATA.ch1EndScene;
+    if (!sc || S.flags.c1_endcg) return;              // 1回だけ（旧セーブ・再ロードでは 再生しない）
+    CG.preload([sc]);
+    for (let i = 0; i < 180 && !CG.ready(sc); i++) await wait(1); // 読めなければ CG なしで 章クリアへ（代わりの絵は つくらない）
+    if (!CG.ready(sc)) return;
+    S.flags.c1_endcg = true;                          // 章クリア画面の saveGame(true) で 保存される
+    Game.busy = true; // warp のあとは busy が 戻っているので、フェード中の A で NPC 会話窓が 開かないよう とじる（イベント終了で 戻る）
+    UI.stack = []; await fadeOut();
+    UI.stack = []; Game.mode = 'chend'; this.scene = sc; Input.clear();
+    await fadeIn();
+    await wait(40); Input.clear();                    // セリフ窓を出す前に 絵だけを 見せる
+    await say(sc.script, { lines: 2, y: H - 32 }); // 心の声 2行を 1つの 2行窓（下 32px・プロローグと同じ）に 同時に 出す
+    await fadeOut(); this.scene = null;
+  },
+  draw() { ctx.clearRect(0, 0, W, H); }, // 絵は CSS 背景（#screen.cgArt）に 320x288 で 表示
 };
 // ---------- 第1章 クリア（D昇格のあと）→ 自由探索 ----------
 const ChapterClear = {
@@ -287,14 +308,14 @@ function step() {
   if (UI.active) UI.update();
   else if (Game.mode === 'title' && !Game.busy) Title.update();
   else if (Game.mode === 'field') fieldUpdate();
-  else if (Game.mode === 'battle' || Game.mode === 'intro' || Game.mode === 'ending' || Game.mode === 'prologue' || Game.mode === 'chcard' || Game.mode === 'chclear') { /* スクリプトが入力を読む */ }
+  else if (Game.mode === 'battle' || Game.mode === 'intro' || Game.mode === 'ending' || Game.mode === 'prologue' || Game.mode === 'chcard' || Game.mode === 'chclear' || Game.mode === 'chend') { /* スクリプトが入力を読む */ }
   else Input.clear();
   if (toastT > 0) toastT--;
 }
 function render() {
   const titleArt = Game.mode === 'title' && Title.artReady;
   if (screen.classList.contains('titleArt') !== titleArt) screen.classList.toggle('titleArt', titleArt);
-  const cg = Game.mode === 'prologue' && Prologue.artReady ? Prologue.scene.img : '';
+  const cg = Game.mode === 'prologue' && Prologue.artReady ? Prologue.scene.img : (Game.mode === 'chend' && ChapterEndCG.artReady ? ChapterEndCG.scene.img : '');
   if (screen.classList.contains('cgArt') !== !!cg) screen.classList.toggle('cgArt', !!cg);
   const art = titleArt ? DATA.title.art.src : cg, layer = document.getElementById('screenArt');
   if (layer && (layer.dataset.src || '') !== art) { layer.dataset.src = art; layer.style.backgroundImage = art ? `url(${art})` : ''; layer.style.backgroundColor = cg ? PAL[3] : ''; }
@@ -306,6 +327,7 @@ function render() {
   else if (Game.mode === 'ending') Ending.draw();
   else if (Game.mode === 'chcard') ChapterCard.draw();
   else if (Game.mode === 'chclear') ChapterClear.draw();
+  else if (Game.mode === 'chend') ChapterEndCG.draw();
   else if (Game.mode === 'name') fillScreen(0);
   else fillScreen(0);
   UI.draw();
@@ -319,7 +341,7 @@ window.__test = {
     const S = Game.S, p = Game.p;
     return { mode: Game.mode, busy: Game.busy, ui: UI.stack.length, map: Game.mapId, x: p && p.x, y: p && p.y, dir: p && p.dir, moving: p && p.moving,
       S: S && JSON.parse(JSON.stringify(S)), atk: S && P.atk(), def: S && P.def(), agi: S && P.agi(), maxhp: S && P.maxhp(),
-      scene: Prologue.scene && Prologue.scene.id, sceneArt: Prologue.artReady, cgBg: (document.getElementById('screenArt') || screen).style.backgroundImage, titleArt: Title.artReady, titleSel: Title.sel,
+      scene: Prologue.scene && Prologue.scene.id, endCg: ChapterEndCG.scene && ChapterEndCG.scene.id, endCgArt: ChapterEndCG.artReady, sceneArt: Prologue.artReady, cgBg: (document.getElementById('screenArt') || screen).style.backgroundImage, titleArt: Title.artReady, titleSel: Title.sel,
       mag: S && P.mag(), luk: S && P.luk(), maxLv: S && P.maxLv(), story: S && S.story ? JSON.parse(JSON.stringify(S.story)) : null, mapName: Game.map && Game.map.name,
       battle: Battle.B && { id: Battle.B.id, name: Battle.B.m.name, hp: Battle.B.hp, defend: !!Battle.B.defend, log: Battle.B.log.slice(), hist: (Battle.B.hist || []).slice() },
       msg: Game.lastMsg && UI.stack.includes(Game.lastMsg) ? Game.lastMsg.pages.flat().join('/') : null,
