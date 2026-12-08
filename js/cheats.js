@@ -84,7 +84,7 @@ DATA.enh = {
   mulPer: 0.1,
   // t = きょうか後の 段階。#stxw5g: +1〜+5 は 費用 半額（てっこうせき・ゴールド）
   cost(t) { const c = { ore: Math.ceil(t / 2), mon: t >= 6 ? t - 5 : 0, gold: 10 * t * t }; if (t <= 5) { c.ore = Math.ceil(c.ore / 2); c.gold = Math.floor(c.gold / 2); } return c; },
-  refund: 0.5, // ぶんかい: 投入した てっこうせき・そざいの 半分（切りすて）＋ 100G以上の そうびは てっこうせき1
+  refund: 0.5, // ぶんかい(#u88tot): 投入した てっこうせき・そざいの 半分（切りすて）だけ かえす。原品は のこる・ゴールド返還なし・本体由来の ほうしゅうなし
 };
 
 // ---------- 処理 ----------
@@ -201,16 +201,18 @@ const Cheat = {
   },
   invested(id) { let ore = 0, mon = 0; for (let t = 1; t <= this.enhOf(id); t++) { const c = DATA.enh.cost(t); ore += c.ore; mon += c.mon; } return { ore, mon }; },
   canDismantle() { return this.is('godsmith') && !!this.eff('dismantle'); },
-  dismantleYield(id, lastCopy) {
-    const inv = lastCopy ? this.invested(id) : { ore: 0, mon: 0 };
-    return { ore: Math.floor(inv.ore * DATA.enh.refund) + (DATA.items[id].price >= 100 ? 1 : 0), mon: Math.floor(inv.mon * DATA.enh.refund), resetEnh: lastCopy && this.enhOf(id) > 0 };
-  },
+  // #u88tot: ぶんかい＝原品(そうび)は けさない。きょうかを +0に もどし、いままでに 投入した てっこうせき・そざいの 回収率ぶん(DATA.enh.refund)だけ かえす。ゴールド返還なし。
+  // 本体(ねだん)由来の 素材ほうしゅうは なし。未きょうかの そうびは ぶんかい できない。
+  dismantleYield(id) { const inv = this.invested(id); return { ore: Math.floor(inv.ore * DATA.enh.refund), mon: Math.floor(inv.mon * DATA.enh.refund) }; },
+  isEquipped(id) { return Object.values(Game.S.eq).includes(id); },
   copies(id) { return Game.S.inv.filter(e => e.id === id).length + Object.values(Game.S.eq).filter(v => v === id).length; },
-  dismantle(id) { // バッグの そうび（そうび中は 不可）
-    if (!this.canDismantle() || !Game.S.inv.some(e => e.id === id) || !['weapon', 'armor'].includes(DATA.items[id].kind)) return null;
-    const y = this.dismantleYield(id, this.copies(id) === 1);
-    Bag.remove(id); this.addMat('ore', y.ore); if (y.mon) this.addMat(this.bestMonMatFor(), y.mon);
-    if (y.resetEnh) delete this.st().enh[id];
+  canDismantleItem(id) { return !!id && this.canDismantle() && !!DATA.items[id] && ['weapon', 'armor'].includes(DATA.items[id].kind) && this.enhOf(id) > 0 && this.copies(id) > 0; },
+  // ぶんかいできる そうび: もちもの＋そうび中の きょうずみ ぶき・ぼうぐ（IDごと 1つ）
+  dismantleList() { const ids = []; for (const id of [...Game.S.inv.map(e => e.id), ...Object.values(Game.S.eq)]) if (id && !ids.includes(id) && this.canDismantleItem(id)) ids.push(id); return ids; },
+  dismantle(id) { // 原品・個数・そうび状態は そのまま。きょうか値だけ 0に もどす（enhPeak / enhSteps / enhancedKinds は のこす＝再きょうかで 進化条件を ふやせない）
+    if (!this.canDismantleItem(id)) return null;
+    const y = this.dismantleYield(id);
+    delete this.st().enh[id]; if (y.ore) this.addMat('ore', y.ore); if (y.mon) this.addMat(this.bestMonMatFor(), y.mon);
     return y;
   },
   bestMonMatFor() { return this.monMats()[0] || 'slimeC'; },

@@ -360,7 +360,7 @@ function buildingTile(kind, x, y) {
 const BLD_IMG = {};
 function buildingImg(name) {
   let im = BLD_IMG[name];
-  if (!im) { im = BLD_IMG[name] = new Image(); im.onload = () => { im.ok = true; }; im.onerror = () => { im.ok = false; }; im.src = `assets/buildings/${name}.png?v=14`; }
+  if (!im) { im = BLD_IMG[name] = new Image(); im.onload = () => { im.ok = true; }; im.onerror = () => { im.ok = false; }; im.src = `assets/buildings/${name}.png?v=15`; }
   return im;
 }
 function preloadBuildings() { for (const n of ['house', 'guild', 'inn', 'item_shop', 'weapon_shop', 'armor_shop', 'smithy', 'elder_house']) buildingImg(n); }
@@ -397,14 +397,18 @@ function buildDarkMask() {
 }
 function drawDark(x, y) { ctx.drawImage(Game.darkMask, Math.round(x - W), Math.round(y - H)); }
 
+// A ボタンの かんいステータス。HP/MP は 「いまの値/さいだい値」。けたが ふえたら 窓の はばを ひろげる（右の メニュー x=92 の てまえ まで）
 function statusWin(x = 0, y = 0) {
-  const S = Game.S; drawWin(x, y, 64, 54);
+  const S = Game.S, hp = `${S.hp}/${P.maxhp()}`, mp = `${S.mp}/${P.maxmp()}`;
+  const w = Math.min(90, Math.max(64, 12 + textW('HP ') + Math.max(textW(hp), textW(mp)) + 4));
+  drawWin(x, y, w, 54);
+  const val = (s, yy, col = 3) => drawText(s, x + w - 6 - textW(s), yy, col);
   drawText(S.name, x + 6, y + 5);
   drawText('Lv ' + S.lv, x + 6, y + 15);
-  drawText('HP ' + S.hp, x + 6, y + 24, S.hp <= P.maxhp() / 4 ? 2 : 3);
-  drawText('MP ' + S.mp, x + 6, y + 33);
-  drawText('G  ' + S.gold, x + 6, y + 42);
-  if (S.poison) drawText('どく', x + 40, y + 15);
+  drawText('HP', x + 6, y + 24, S.hp <= P.maxhp() / 4 ? 2 : 3); val(hp, y + 24, S.hp <= P.maxhp() / 4 ? 2 : 3);
+  drawText('MP', x + 6, y + 33); val(mp, y + 33);
+  drawText('G', x + 6, y + 42); val(String(S.gold), y + 42);
+  if (S.poison) drawText('どく', x + w - 6 - textW('どく'), y + 15);
 }
 
 // ---------- フィールドメニュー ----------
@@ -576,14 +580,24 @@ const Shop = {
       } else await say(['まいど！']);
     }
   },
+  // うれる もの（もちもの内・同じ IDは 1行に まとめて 所持数を だす。そうび中の ものは かぞえない）
+  sellRows() {
+    const rows = [];
+    for (const o of invItems(it => it.kind !== 'key' && !it.nosell)) {
+      const id = o.e.id, n = DATA.items[id].kind === 'use' ? o.e.n : 1, r = rows.find(r => r.id === id);
+      if (r) r.n += n; else rows.push({ id, n });
+    }
+    return rows;
+  },
   async sell() {
-    const S = Game.S;
+    let sel = 0;
     for (;;) {
-      const list = invItems(it => it.kind !== 'key' && !it.nosell);
+      const list = this.sellRows(); // うるたびに 作りなおす: 売った あとの 所持数が すぐ 反映・0こに なった行は きえる
       if (!list.length) { await say(['うれる ものが ないようだね。']); return; }
-      const i = await menu({ items: list.map(o => ({ label: DATA.items[o.e.id].name, right: Math.floor(DATA.items[o.e.id].price / 2) + 'G' })), x: 0, y: 20, w: W, maxRows: 6 });
-      if (i < 0) return;
-      const id = list[i].e.id, it = DATA.items[id], pr = Math.floor(it.price / 2);
+      sel = Math.max(0, Math.min(sel, list.length - 1));
+      const i = await menu({ items: list.map(o => ({ label: `${DATA.items[o.id].name} x${o.n}`, right: Math.floor(DATA.items[o.id].price / 2) + 'G' })), x: 0, y: 20, w: W, maxRows: 6, sel });
+      if (i < 0) return; sel = i;
+      const id = list[i].id, it = DATA.items[id], pr = Math.floor(it.price / 2);
       await say([`${it.name}なら`, `${pr}ゴールドで かいとろう。`, 'いいかい？'], { keep: true });
       if (await choose(['はい', 'いいえ']) !== 0) continue;
       Bag.remove(id); G.addGold(pr); Audio8.sfx('item'); await say(['まいど！']);
@@ -702,16 +716,27 @@ const BlessMenu = {
       Cheat.enhance(id); Audio8.sfx('level'); msg = `${Cheat.itemName(id)}に なった！`;
     }
   },
+  // #u88tot: ぶんかい＝そうびの 原品は のこす。きょうかを +0に もどし、投入した てっこうせき・そざいの 一部だけ かえす（ゴールドは かえらない・未きょうかは 不可・そうび中でも そのまま）
   async dismantle() {
+    let sel = 0, cur = null;
     for (;;) {
-      const list = invItems(it => it.kind === 'weapon' || it.kind === 'armor');
-      if (!list.length) { await say(['ぶんかいできる そうびが', 'もちものに ない。', '（そうびちゅうの ものは できない）']); return; }
-      const i = await menu({ items: list.map(o => itemLabel(o.e)), x: 0, y: 0, w: W, maxRows: 7, title: 'ぶんかい（もちもの）' });
-      if (i < 0) return;
-      const id = list[i].e.id, y = Cheat.dismantleYield(id, Cheat.copies(id) === 1);
-      await say([`${Cheat.itemName(id)}を ぶんかい しますか？`, `→てっこうせき${y.ore}${y.mon ? ' そざい' + y.mon : ''}`, '（そうびは なくなります）'], { keep: true });
+      const list = Cheat.dismantleList();
+      if (!list.length) { await say(['きょうかした ぶきや ぼうぐが ない。', '（ぶんかいは きょうかを +0に', 'もどして そざいを かえす）']); return; }
+      sel = Math.max(0, Math.min(sel, list.length - 1));
+      const dp = panel(() => {
+        drawWin(0, 100, W, 44); if (cur == null || !list[cur]) return;
+        const id = list[cur], y = Cheat.dismantleYield(id), n = Cheat.enhOf(id);
+        drawText(`+${n}→+0`, 8, 106); const t = 'E=そうびちゅう'; if (Cheat.isEquipped(id)) drawText(t, 152 - textW(t), 106, 2);
+        drawText(`かえる：てっこうせき${y.ore} そざい${y.mon}`, 8, 118); drawText('ゴールドは かえらない', 8, 130, 2);
+      });
+      const i = await menu({ items: list.map(id => ({ label: Cheat.itemName(id), right: (Cheat.isEquipped(id) ? 'E' : '') + (Cheat.copies(id) > 1 ? ' x' + Cheat.copies(id) : '') })), x: 0, y: 0, w: W, maxRows: 6, title: 'ぶんかい（きょうかを もどす）', sel, onMove: k => { cur = k; } });
+      UI.remove(dp);
+      if (i < 0) return; sel = i;
+      const id = list[i], y = Cheat.dismantleYield(id), n = Cheat.enhOf(id);
+      await say([`${DATA.items[id].name}の きょうか`, `+${n}を +0に もどす。`, `かえる：てっこうせき${y.ore} そざい${y.mon}`, '（そうびは なくならない）', 'いいかい？'], { keep: true });
       if (await choose(['はい', 'いいえ']) !== 0) continue;
-      Cheat.dismantle(id); Audio8.sfx('item'); await say(['ぶんかい した！']);
+      if (!Cheat.dismantle(id)) { Audio8.sfx('bump'); continue; }
+      Audio8.sfx('item'); await say([`${DATA.items[id].name}の きょうかを`, '+0に もどした！']);
     }
   },
   async mats() {
