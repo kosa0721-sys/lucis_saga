@@ -359,11 +359,121 @@ def extract_hobmap():
     G = np.full((20, 16), -1, int); G[20 - m.shape[0]:, :m.shape[1]] = m[:20]
     return outline(G)
 
+# ---------------------------------------------------------------- デク・ノウ・ボウ（ユーザー提供の 承認原画 2枚・2026-12-09）
+# assets/characters/dnb_map_approved.png  : マップ用。3段（デク/ノウ/ボウ）× 方向4段（下/左/右/上）× 3コマ。左の 顔絵・方向ラベル・枠は 使わない
+# assets/monsters/dnb_battle_approved.png : 戦闘用。左から デク（斧）/ノウ（腕組み）/ボウ（棍棒）。キャラ形は アルファに 入っている
+# 加工: 切り出し → アルファで 透過 → 等比の 正方ブロック縮小（多数決＋暗色優先・補間なし）→ 承認シートの 4色凡例（ts_levels）で 緑4階調。
+#       輪郭の 描き足し（outline）・despeckle は しない（原画に 輪郭が ある ため）。
+DNB_MAP_ROWS = {'deku': (20, 101, 170, 241, 318), 'nou': (352, 437, 508, 580, 655), 'bou': (692, 775, 843, 914, 993)}  # 各キャラ段の 上端・方向の 境目（ラベル中間）・下端
+DNB_MAP_COLS = ((365, 490), (515, 640), (660, 790))   # 3コマの 列（x）
+DNB_DIRS = ('down', 'left', 'right', 'up')
+DNB_FRAMES = (1, 0)        # エンジンは 2コマ: [0]=中央列（立ち）、[1]=左列（歩き）。右列は 使わない
+DNB_MAP_BOX = (16, 19)     # 既存キャラ 16x20 の 枠（上1行 あけ）に 等比で おさめる
+DNB_BIAS = 0.2             # 暗色優先: 原画の 輪郭は 原画ドット1つぶん（マップ約3.6px・戦闘約8px）で、縮小ブロックと 格子が ずれると 1ブロックの 2〜7割しか しめない。
+                           # 0.45（既存キャラ）だと 輪郭が とぎれるので、ブロックの 2割以上が 原画の 輪郭色なら 輪郭色に する（色は 原画の 4階調から えらぶだけ・補間なし）
+DNB_BATTLE_H = 52          # 戦闘: いちばん 高い ノウ（髪の先〜足）を 52px（ホブゴブリン・ゴブリンリーダー・ゴーレムと 同じ）。3人とも 同じ 倍率
+
+def dnb_grid(lv, m, s, anchor_x, bottom, W, H, bias):
+    """1出力px = 原画の 1/s px 四方の ブロック。bottom（下端）と anchor_x（横の 基準）を 出力の 下端・中央に。"""
+    k = 1.0 / s; h, w = m.shape; out = np.full((H, W), -1, int)
+    for y in range(H):
+        y1 = int(round(bottom - (H - 1 - y) * k)); y0 = int(round(bottom - (H - y) * k))
+        for x in range(W):
+            x0 = int(round(anchor_x + (x - W / 2) * k)); x1 = int(round(anchor_x + (x + 1 - W / 2) * k))
+            if y1 <= 0 or x1 <= 0 or y0 >= h or x0 >= w: continue
+            yy0, yy1, xx0, xx1 = max(0, y0), min(h, y1), max(0, x0), min(w, x1)
+            al = m[yy0:yy1, xx0:xx1]
+            if al.sum() < 0.5 * (y1 - y0) * (x1 - x0): continue
+            c = np.bincount(lv[yy0:yy1, xx0:xx1][al], minlength=4) / max(1, al.sum())
+            out[y, x] = 3 if c[3] >= bias else int(c.argmax())
+    ys, xs = np.where(m)
+    lost = int((~((ys >= bottom - H * k) & (xs >= anchor_x - W / 2 * k) & (xs < anchor_x + W / 2 * k))).sum())
+    return out, lost
+
+def dnb_map_cells():
+    im = np.asarray(Image.open(A('characters/dnb_map_approved.png')).convert('RGBA')).astype(int)
+    cells = {}
+    for who, yb in DNB_MAP_ROWS.items():
+        for fi, (x0, x1) in enumerate(DNB_MAP_COLS):
+            core = im[:, x0:x1, 3] >= 230
+            b = list(yb)
+            for k in (1, 2, 3):   # 方向の 境目: ラベル中間の ±14px で 不透明が いちばん すくない 行
+                rs = core[b[k] - 14:b[k] + 15].sum(1); idx = np.where(rs == rs.min())[0]; b[k] = b[k] - 14 + int(idx[len(idx) // 2])
+            for di, d in enumerate(DNB_DIRS):
+                y0, y1 = b[di], b[di + 1]
+                sub = im[y0:y1, x0:x1]; m = sub[..., 3] >= 128
+                lab, n = ndimage.label(ndimage.binary_opening(m, iterations=1)); sz = ndimage.sum(np.ones_like(lab), lab, range(1, n + 1))
+                m = m & ndimage.binary_dilation(np.isin(lab, [i + 1 for i, s in enumerate(sz) if s >= sz.max() * 0.05]), iterations=1)
+                m = ndimage.binary_fill_holes(m)
+                ys, xs = np.where(m)
+                bx = (int(ys.min()), int(ys.max()) + 1, int(xs.min()), int(xs.max()) + 1)
+                cells[(who, d, fi)] = dict(rgb=sub[..., :3], m=m, box=bx, abs=(x0 + bx[2], y0 + bx[0], x0 + bx[3], y0 + bx[1]))
+    return cells
+
+def extract_dnb_map(info=None):
+    cells = dnb_map_cells(); out = {}
+    for who in DNB_MAP_ROWS:
+        ks = [k for k in cells if k[0] == who]
+        mw = max(cells[k]['box'][3] - cells[k]['box'][2] for k in ks); mh = max(cells[k]['box'][1] - cells[k]['box'][0] for k in ks)
+        s = min(DNB_MAP_BOX[0] / mw, DNB_MAP_BOX[1] / mh)   # 12コマ 共通の 倍率（コマごとに 大きさが ゆれない）
+        out[who] = {}
+        for (_, d, fi) in ks:
+            c = cells[(who, d, fi)]; y0, y1, x0, x1 = c['box']
+            g, lost = dnb_grid(ts_levels(c['rgb']), c['m'], s, (x0 + x1) / 2, y1, CH_W, CH_H, DNB_BIAS)
+            out[who][(d, fi)] = g
+            if info is not None: info.append(dict(kind='map', who=who, dir=d, col=fi, src=c['abs'], scale=s, lost=lost, size=(int((g >= 0).any(0).sum()), int((g >= 0).any(1).sum()))))
+    return out
+
+def extract_dnb_battle(info=None):
+    im = np.asarray(Image.open(A('monsters/dnb_battle_approved.png')).convert('RGBA')).astype(int)
+    m0 = im[..., 3] >= 128
+    lab, n = ndimage.label(m0); sz = ndimage.sum(np.ones_like(lab), lab, range(1, n + 1))
+    big = sorted([i + 1 for i in np.argsort(sz)[::-1][:3]], key=lambda i: np.where(lab == i)[1].mean())   # 大きい 3成分を 左から
+    boxes = []
+    for i in big:
+        ys, xs = np.where(lab == i); boxes.append((int(ys.min()), int(ys.max()) + 1, int(xs.min()), int(xs.max()) + 1, i))
+    s = DNB_BATTLE_H / max(b[1] - b[0] for b in boxes)
+    out = {}
+    for who, (y0, y1, x0, x1, i) in zip(('deku', 'nou', 'bou'), boxes):
+        sub = im[y0:y1, x0:x1]; m = ndimage.binary_fill_holes(lab[y0:y1, x0:x1] == i)
+        W, H = int(np.ceil((x1 - x0) * s)), int(round((y1 - y0) * s))
+        g, lost = dnb_grid(ts_levels(sub[..., :3]), m, s, (x1 - x0) / 2, y1 - y0, W, H, DNB_BIAS)
+        # 上下左右の 空き行・列を 詰める
+        ys, xs = np.where(g >= 0); g = g[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+        out[who] = g
+        if info is not None: info.append(dict(kind='battle', who=who, src=(x0, y0, x1, y1), scale=s, lost=lost, size=(g.shape[1], g.shape[0])))
+    return out
+
+def add_dnb(d, info=None):
+    mp = extract_dnb_map(info); bt = extract_dnb_battle(info)
+    d.setdefault('charSteps', {})
+    for who, fr in mp.items():
+        d['chars'][who] = {dd: rows(fr[(dd, DNB_FRAMES[0])]) for dd in DNB_DIRS}
+        d['charSteps'][who] = {dd: rows(fr[(dd, DNB_FRAMES[1])]) for dd in DNB_DIRS}
+    for who, g in bt.items(): d['mons'][who] = rows(g)
+    return mp, bt
+
+# ---------------------------------------------------------------- 体格差マップスプライト（2026-12-09 承認・正式適用）
+# assets/characters/map_body_scale_rows.json : 主人公・リリィ・モーラン・エレナ・ゼノ・ガルド・バルトル・デク・ノウ・ボウの マップ用 rows。
+#   比較画像で 承認された ドットを そのまま 使う（再描画・再縮小・描き足し なし）。chars=立ち、charSteps=歩き、4方向。
+#   正面立ちの 実描画: 主人公13x19 リリィ12x15 モーラン14x18 エレナ14x20 ゼノ17x23 ガルド19x22 バルトル21x24 デク20x22 ノウ18x21 ボウ22x21
+#   枠: 主人公/リリィ/モーラン/エレナ 16x20・ゼノ 20x23・ガルド 20x22・バルトル 22x24・デク 22x22・ノウ 20x22・ボウ 24x21（足元中央・枠の 下端が 足元）
+#   luce・hobmap は 対象外（従来どおり）。
+BODY_SCALE_ROWS = 'characters/map_body_scale_rows.json'
+
+def apply_body_scale(d):
+    with open(A(BODY_SCALE_ROWS), encoding='utf-8') as f: bs = json.load(f)
+    d.setdefault('charSteps', {})
+    for who, fr in bs.items():
+        d['chars'][who] = {dd: list(fr['chars'][dd]) for dd in DNB_DIRS}
+        d['charSteps'][who] = {dd: list(fr['charSteps'][dd]) for dd in DNB_DIRS}
+    return bs
+
 def write_js(d):
     path = os.path.join(ROOT, 'js', 'gfx_approved.js')
     with open(path, 'w', encoding='utf-8') as f:
         f.write('// ===== 承認済みグラフィック（tools/gfx_extract.py で 自動生成・手で 直さない） =====\n')
-        f.write('// 出典: Crosswalk lucissaga  #ej56fn キャラ8人 / #ygz3x4 マップ用タイルセット v1.0 / #oz8fmh 第1章 新規魔物5種\n')
+        f.write('// 出典: Crosswalk lucissaga  #ej56fn キャラ8人 / #ygz3x4 マップ用タイルセット v1.0 / #oz8fmh 第1章 新規魔物5種 / デク・ノウ・ボウ（ユーザー提供 原画 2枚）\n')
         f.write("// '0'〜'3' = PAL（0 明るい → 3 暗い）、'.' = 透明。buildApprovedGfx()（sprites.js）が 起動時に SPR へ 変換する。\n")
         f.write("'use strict';\nconst GFX_APPROVED = ")
         f.write(json.dumps(d, ensure_ascii=False, separators=(',', ':')).replace('],"', '],\n"'))
@@ -373,6 +483,8 @@ def write_js(d):
 if __name__ == '__main__':
     d = main()
     d['chars']['hobmap'] = {'down': rows(extract_hobmap())}
+    add_dnb(d)
+    apply_body_scale(d)
     p = write_js(d)
     print({k: len(v) for k, v in d.items()}, p, os.path.getsize(p), 'bytes')
     print({n: (len(r), len(r[0])) for n, r in d['mons'].items()})

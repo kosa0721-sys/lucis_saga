@@ -8,7 +8,7 @@ const Battle = {
     const prevMode = Game.mode;
     Audio8.play(null); Audio8.sfx('encounter');
     await fadeOut();
-    this.B = { id, m, hp: m.hp, log: [], typing: null, eshake: 0, eshakeMax: 0, sink: 0, guard: false, shake: 0, spr: SPR['mon_' + m.spr] || SPR['mon_' + id], over: false, noRun: !!opts.noRun, buff: 0 };
+    this.B = { id, m, hp: m.hp, log: [], typing: null, eshake: 0, eshakeMax: 0, sink: 0, guard: false, shake: 0, spr: SPR['mon_' + m.spr] || SPR['mon_' + id], over: false, noRun: !!opts.noRun, event: !!opts.event, buff: 0 };
     Game.S.battles = (Game.S.battles || 0) + 1;
     Game.mode = 'battle';
     Audio8.play(m.boss ? 'boss' : 'battle');
@@ -16,6 +16,7 @@ const Battle = {
     let result;
     try { result = await this.loop(); } catch (e) { console.error(e); result = 'run'; }
     UI.stack = [];
+    if (result === 'lose' && opts.event) { await this.eventLose(prevMode); return 'lose'; } // イベント戦闘: 全滅処理なし（HP・MP は イベント側で 回復）
     if (result === 'lose') { await this.defeat(); return 'lose'; }
     await fadeOut();
     Game.mode = prevMode === 'battle' ? 'field' : prevMode; this.B = null; Game.noEnc = 4;
@@ -194,7 +195,7 @@ const Battle = {
   async loop() {
     const B = this.B, S = Game.S, m = B.m;
     await this.log(`${m.name}が あらわれた！`, 30);
-    if (!m.boss && rnd() < 0.08) { await this.log(`${m.name}は まだ こちらに きづいていない！`, 20); B.surprise = true; }
+    if (!m.boss && !B.event && rnd() < 0.08) { await this.log(`${m.name}は まだ こちらに きづいていない！`, 20); B.surprise = true; }
     for (;;) {
       const cmd = await this.command();
       this.clearLog();
@@ -236,9 +237,12 @@ const Battle = {
     const B = this.B, S = Game.S, m = B.m;
     Audio8.play(null);
     for (let i = 0; i < 16; i++) { B.sink = i / 16; await wait(2); }
-    B.sink = 1; B.over = true; S.kills++; Cheat.onKill(B.id);
+    B.sink = 1; B.over = true;
     Audio8.sfx('win');
     await this.log(`${m.name}を たおした！`, 20);
+    // イベント戦闘（v2.4 C06 デク・ノウ・ボウ）: 報酬は イベント側で 全勝時に 一括。たおした かず・捕食・そざい・ドロップは なし
+    if (B.event) { await this.waitA(); return 'win'; }
+    S.kills++; Cheat.onKill(B.id);
     // 超成長: せんとうの けいけんち だけ ×3（段階20で ×5・重ねがけなし）。ゴールド・ドロップには かけない
     // 戦闘EXP = floor(基礎 × 第1章1.5 × 最終ばいりつ)（最終ばいりつ = max(1, 恩恵, パッシブ, 修練の指輪)・最後に 1回 切りすて）
     const [xm, xsrc] = Cheat.expInfo(), chm = m.ch ? DATA.ch1.expMul : 1, ex = Math.floor(m.exp * chm * xm);
@@ -279,6 +283,14 @@ const Battle = {
     }
   },
   async waitA() { if (TURBO) return; for (let i = 0; i < 240; i++) { const b = Input.take(); if (b === 'A' || b === 'B') break; await wait(1); } },
+  async eventLose(prevMode) {
+    Audio8.play(null); Audio8.sfx('die');
+    await this.log('{name}は たおれてしまった……', 60);
+    await fadeOut(); UI.stack = [];
+    Game.mode = prevMode === 'battle' ? 'field' : prevMode; this.B = null; Game.noEnc = 4;
+    Audio8.play(Game.map.bgm);
+    await fadeIn();
+  },
   async defeat() {
     const S = Game.S;
     Audio8.play(null); Audio8.sfx('die');

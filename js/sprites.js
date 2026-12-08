@@ -1194,11 +1194,12 @@ function buildApprovedGfx() {
     'wall', 'floor', 'door', 'bed', 'shelf', 'rug', 'table', 'anvil', 'rock', 'cfloor', 'stairsDown', 'stairsUp', 'orevein', 'oreveinDone', 'spring', 'rune', 'hdoor'])
     if (SPR['ts_' + k]) SPR[k] = SPR['ts_' + k];
   for (const k in GFX_TILE_ALIAS) if (SPR['ts_' + GFX_TILE_ALIAS[k]]) SPR[k] = SPR['ts_' + GFX_TILE_ALIAS[k]];
-  // キャラ（16x20・4方向）: 主人公と 主要NPC 8人
+  // キャラ（4方向）: 主人公と 主要NPC。枠は 16x20 が 基本、体格差スプライト（ゼノ・ガルド・バルトル・デク・ノウ・ボウ）は 枠が 大きい（足元中央・下端が 足元）
   const C = G.chars, dirs = ['down', 'up', 'left', 'right'];
-  const four = c => { const o = {}; dirs.forEach(d => { const r = gfxRaster(c[d] || c.down); o[d] = [r.canvas(), gfxStep(r, d).canvas()]; }); return o; };
-  if (C.hero) SPR.hero = four(C.hero);
-  for (const k in C) if (k !== 'hero') { const D = four(C[k]); SPR['npcd_' + k] = D; SPR['npc_' + k] = D.down; }
-  // 新規魔物 5種（戦闘用）
+  // 2コマめ: G.charSteps に 歩きコマが ある キャラ（体格差スプライト 10人）は その コマ、ない キャラ（ルーチェ・hobmap）は 従来どおり gfxStep
+  const four = (c, st) => { const o = {}; dirs.forEach(d => { const r = gfxRaster(c[d] || c.down); o[d] = [r.canvas(), (st && st[d] ? gfxRaster(st[d]) : gfxStep(r, d)).canvas()]; }); return o; };
+  if (C.hero) SPR.hero = four(C.hero, (G.charSteps || {}).hero);
+  for (const k in C) if (k !== 'hero') { const D = four(C[k], (G.charSteps || {})[k]); SPR['npcd_' + k] = D; SPR['npc_' + k] = D.down; }
+  // 新規魔物 5種＋デク・ノウ・ボウ（戦闘用）
   for (const k in G.mons) SPR['mon_' + k] = gfxRaster(G.mons[k]).canvas();
 }

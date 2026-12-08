@@ -120,7 +120,8 @@ const ChapterClear = {
     Audio8.play(null); await fadeOut();
     Game.mode = 'chclear'; Audio8.play('ending'); Audio8.sfx('fanfare');
     const ch = DATA.cheats[S.cheat.id];
-    this.lines = ['CHAPTER 01  CLEAR', '冒険者への道', '', `ランク ${S.story.rank || 'D'}  レベル ${S.lv}`, `${ch ? ch.name + ' Lv' + S.cheat.stage : ''}`, `たおした かず ${S.kills}`, `プレイじかん ${fmtTime(S.c1ClearTime || S.time)}`, '', 'だい2しょう は じゅんびちゅう'];
+    // v2.4 C10【表示】第1章「冒険者への道」完。自由探索へ。次章「王国に潜む影」。
+    this.lines = ['CHAPTER 01  CLEAR', '第1章「冒険者への道」完', '', `ランク ${S.story.rank || 'D'}  レベル ${S.lv}`, `${ch ? ch.name + ' Lv' + S.cheat.stage : ''}`, `たおした かず ${S.kills}`, `プレイじかん ${fmtTime(S.c1ClearTime || S.time)}`, '', '自由探索へ', '次章「王国に潜む影」'];
     await fadeIn(); await wait(30); Input.clear();
     for (;;) { const b = Input.take(); if (b === 'A' || b === 'start' || TURBO) break; await wait(1); }
     await fadeOut();

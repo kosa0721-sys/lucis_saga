@@ -404,7 +404,7 @@ function buildingTile(kind, x, y) {
 const BLD_IMG = {};
 function buildingImg(name) {
   let im = BLD_IMG[name];
-  if (!im) { im = BLD_IMG[name] = new Image(); im.onload = () => { im.ok = true; }; im.onerror = () => { im.ok = false; }; im.src = `assets/buildings/${name}.png?v=18`; }
+  if (!im) { im = BLD_IMG[name] = new Image(); im.onload = () => { im.ok = true; }; im.onerror = () => { im.ok = false; }; im.src = `assets/buildings/${name}.png?v=19`; }
   return im;
 }
 function preloadBuildings() { for (const n of ['house', 'guild', 'inn', 'item_shop', 'weapon_shop', 'armor_shop', 'smithy', 'elder_house']) buildingImg(n); }
@@ -421,12 +421,14 @@ function fieldDraw() {
   // NPC
   const ents = Game.npcs.filter(n => !npcGone(n)).map(n => {
     let x = n.x * TS, y = n.y * TS; if (n.moving) { x += (n.tx - n.x) * n.prog; y += (n.ty - n.y) * n.prog; }
-    return { y, draw: () => { const D = SPR['npcd_' + n.def.spr], fr = (D && D[n.face || n.dir || 'down']) || SPR['npc_' + n.def.spr] || SPR.npc_man, img = fr[(Game.frame >> 5) % 2]; ctx.drawImage(img, x - cx, y - cy - (n.def.big ? 0 : 2) - Math.max(0, img.height - 16)); } };
+    if (n.def.pendingArt && !n.def.spr) return { y, draw: () => {} }; // 承認スプライト待ちの NPC は 絵を かかない（代わりの絵は つかわない）
+    // 向き: はなしかけ中(face) → 歩いた向き(dir) → 定義の 初期向き(def.dir: デク・ノウ・ボウの 'up') → 正面
+    return { y, draw: () => { const D = SPR['npcd_' + n.def.spr], fr = (D && D[n.face || n.dir || n.def.dir || 'down']) || SPR['npc_' + n.def.spr] || SPR.npc_man, img = fr[(Game.frame >> 5) % 2]; ctx.drawImage(img, x - cx - (img.width - 16) / 2, y - cy - (n.def.big ? 0 : 2) - Math.max(0, img.height - 16)); } }; // 横: 足元中央（幅 16 超の 枠は 左右に 均等に はみ出す）
   });
   // 建物（原画から 切り出した 1枚絵）: とびら行の 下端で 前後を きめる（同じ行の キャラより 手前）
   for (const b of (m.buildings || [])) { const img = buildingImg(b.spr); if (img.ok) ents.push({ y: b.door[1] * TS + 0.5, draw: () => ctx.drawImage(img, b.x - cx, b.y - cy) }); }
   const hp = Game.p; const hf = SPR.hero[hp.dir][hp.moving ? ((hp.anim >> 2) % 2) : ((Game.frame >> 5) % 2 && Game.mode === 'field' && !UI.active ? 0 : 0)];
-  ents.push({ y: py, draw: () => ctx.drawImage(hf, px - cx, py - cy - 2 - Math.max(0, hf.height - 16)) });
+  ents.push({ y: py, draw: () => ctx.drawImage(hf, px - cx - (hf.width - 16) / 2, py - cy - 2 - Math.max(0, hf.height - 16)) });
   ents.sort((a, b) => a.y - b.y).forEach(e => e.draw());
   if (m.dark) drawDark(px - cx + 8, py - cy + 8);
   ctx.restore();

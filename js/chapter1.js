@@ -1,15 +1,22 @@
 // ===== 第1章「冒険者への道」: マップ・NPC・イベント・まもの・アイテム・お店・依頼（#stxw5g 暫定値） =====
 // 台本: docs/prologue_script.md v1（#mq5a46）/ docs/chapter1_scenario_draft.md v1（#zm44t1）
+// 第1章の 台詞・進行は Crosswalk scenario/drafts/chapter1_scenario_v2.0.md v5（#qmr333・編集稿 v2.4）に そろえた（プロローグは 変更なし）
 // マップ: docs/chapter1_map_design.md v1（#vl1m1o）… 文字列は js/ch1_maps.js（tools/ch1_maps.py で生成）
 // 数値: docs/chapter1_balance_design.md v1（#aqenoy）・docs/growth_system_design.md v2（#fn86tz）＋ #stxw5g の 暫定値
 'use strict';
 
 // ---------- 進行（S.story.step） ----------
-// 0 転生直後 → 1 モーラン会話 → 2 スライム初勝利 → 3 リリィ救出 → 4 F登録 → 5 初級依頼 達成 → 6 ゼノ会話
+// 0 転生直後 → 1 モーラン会話 → 2 スライム初勝利 → 3 リリィ救出 → 4 F登録 → 5 初級依頼 達成 → 6 デク・ノウ・ボウ三連戦＋ゼノ（v2.4 C06）
 // → 7 洞窟調査 受注 → 8 ホブゴブリン撃破＋痕跡調査 → 9 バルトルへ 報告 → 10 スタンピード防衛中 → 11 防衛成功 → 12 D昇格・章クリア（自由探索）
 DATA.ch1 = {
   expMul: 1.5,            // 第1章の 基礎戦闘EXP ×1.5（#stxw5g）
   innPrice: 10,
+  // v2.4 C06 ギルドの 三連戦（イベント戦闘）: 各ゴブリン相当。全勝時のみ ゴブリン3体分の EXP と 合計100G を 一括付与
+  dnb: { list: ['deku', 'nou', 'bou'], expOf: 'goblin', gold: 100 },
+  // デク・ノウ・ボウの スプライト: ユーザー提供の 原画 2枚から 切り出し（tools/gfx_extract.py → js/gfx_approved.js の chars/charSteps/mons の deku・nou・bou）。
+  // map: マップ用の キー（SPR.npcd_<キー>）。null に すると スタンピード／クリア後の 配置を 出さない（preview は テスト専用）
+  // battle: 戦闘用の キー（SPR.mon_<キー>）
+  dnbArt: { map: { deku: 'deku', nou: 'nou', bou: 'bou' }, battle: { deku: 'deku', nou: 'nou', bou: 'bou' }, preview: false },
   // 依頼（クエスト固定EXPの 合計 200）: 報酬は 完了フラグと 同時に 1回だけ（再読込・再報告で 二重に もらえない）
   quests: {
     herb:  { name: 'やくそう さいしゅ', need: 3, exp: 30, gold: 40, desc: 'もりで やくそうを 3つ あつめる' },
@@ -57,6 +64,12 @@ DATA.monGen = {
   // ホブゴブリン（中ボス）: HPは 設計書の 式どおり・ATK は #stxw5g 暫定 34
   set('hob',    Object.assign(g(10, 'attack', 'mid'), { name: 'ホブゴブリン', atk: 34, exp: 70, gold: 80, spr: 'hob', boss: true, actions: [{ type: 'attack', w: 4 }, { type: 'charge', w: 1, msg: 'こんぼうを おおきく ふりかぶった！', mul: 1.5 }, { type: 'guard', w: 1, msg: 'みがまえている！' }] }));
   set('skel',   Object.assign(g(12, 'defense'), { exp: 22, gold: 18 }));
+  // デク・ノウ・ボウ（v2.4 C06 イベント戦闘・人間）: 各ゴブリン相当（数値は ゴブリンと 同じ）。報酬は イベント側で 一括（戦闘ごとには 出さない）
+  // スプライトは ユーザー提供 原画からの 切り出し（DATA.ch1.dnbArt.battle。ゴブリン等の 流用は しない）
+  for (const [id, name] of [['deku', 'デク'], ['nou', 'ノウ'], ['bou', 'ボウ']]) {
+    const gb = M.goblin;
+    set(id, { name, human: true, event: true, lv: gb.lv, hp: gb.hp, atk: gb.atk, def: gb.def, agi: gb.agi, mag: gb.mag, mtype: gb.mtype, rank: gb.rank, exp: 0, gold: 0, spr: (DATA.ch1.dnbArt.battle || {})[id] || null, actions: [{ type: 'attack', w: 1 }] });
+  }
   set('mage',   Object.assign(g(14, 'magic'), { exp: 24, gold: 22, actions: [{ type: 'attack', w: 2 }, { type: 'spell', w: 2, name: 'ファイア', power: [16, 22] }] }));
   // ゴブリンリーダー（ボス）: HPは 式どおり・ATK は #stxw5g 暫定 46
   set('leader', Object.assign(g(15, 'balance', 'boss'), { name: 'ゴブリンリーダー', atk: 46, exp: 200, gold: 200, spr: 'leader', boss: true, actions: [{ type: 'attack', w: 4 }, { type: 'attack2', w: 1, msg: 'おおなたを 2かい ふるった！' }, { type: 'charge', w: 1, msg: 'ゴブリンたちを けしかけた！', mul: 1.3 }] }));
@@ -109,6 +122,9 @@ Object.assign(DATA.tiles, {
       { x: 11, y: 23, to: 'forest', tx: 5, ty: 1, dir: 'down' }],
     npcs: [
       { id: 'moran', x: 6, y: 6, spr: 'moran', talk: 'moran', show: S => S.story.step < 10 || S.story.step >= 11 },
+      // v2.4 C09/C11: デク・ノウ・ボウ（南側入口の 東よこ。通路 x=10〜12・ゼノ(11,20)の 四方・南口ワープを ふさがない）。
+      // 防衛中(step10)は 弱音、防衛後(step11〜)は C11 の 会話。三連戦の 勝敗に かかわらず 登場。後ろ向き（dir: 'up'）
+      ...[['dekuL', 14, 'deku'], ['nouL', 15, 'nou'], ['bouL', 16, 'bou']].map(([id, x, who]) => ({ id, x, y: 21, spr: (DATA.ch1.dnbArt.map || {})[who] || null, pendingArt: true, dir: 'up', talk: who + 'Leaf', show: S => S.story.step >= 10 && C1.dnbVisible() })),
       { id: 'moranD', x: 13, y: 19, spr: 'moran', talk: 'moranDefense', show: S => S.story.step === 10 },
       { id: 'zenoD', x: 11, y: 20, spr: 'zeno', talk: 'zenoDefense', show: S => S.story.step === 10 },
       { id: 'lily', x: 9, y: 11, spr: 'lily', move: true, talk: 'lilyVillage', show: S => S.story.step >= 3 },
@@ -194,7 +210,7 @@ Object.assign(DATA.shops, {
 
 // ---------- 小さな 共通処理 ----------
 // 第1章 章末イベントCG（承認原画 chapter1_ending_approved.png → プロローグCGと同じ規則で 320x288・緑4階調）
-DATA.ch1EndScene = { id: 'c1_end', img: 'assets/scenes/chapter1_ending_320.png?v=18', script: ['（さて……次は', 'どんな冒険が待っているんだろうな）'] };
+DATA.ch1EndScene = { id: 'c1_end', img: 'assets/scenes/chapter1_ending_320.png?v=19', script: ['（さて……次は', 'どんな冒険が待っているんだろうな）'] };
 
 const C1 = {
   step(n) { const s = ST(); if (s.step < n) s.step = n; for (let i = 1; i <= s.step; i++) Game.S.flags['c1s' + i] = true; },
@@ -208,6 +224,8 @@ const C1 = {
     await G.levelUpField();
     return true;
   },
+  // デク・ノウ・ボウの マップ配置を 出すか（マップ用スプライトが ある とき。preview は 検証専用）
+  dnbVisible() { const a = DATA.ch1.dnbArt; return !!(a.map || a.preview); },
   count(id) { const s = ST(); if (id === 'herb') return s.herbPicked - (s.qBase.herb || 0); if (id === 'slime') return s.slimeKills - (s.qBase.slime || 0); return 0; },
 };
 
@@ -217,15 +235,20 @@ Object.assign(DATA.talks, {
   async moran(G) {
     const st = STEP();
     if (st === 0) return DATA.events.c1_start(G);
-    if (st >= 12) { await G.say(['モーラン「Dランクとは たいしたもんじゃ。', 'むらの みんなも よろこんでおる」']); await G.say(['「たまには かおを みせに', 'もどってくるんじゃぞ」']); return; }
+    if (st >= 12) { await G.say(['モーラン「村の外れで', '倒れていたお前さんが、', '今では村の英雄とはなあ」']); await G.say(['モーラン「ここはいつでも、', 'お前さんの帰ってくる', '場所じゃよ」']); return; }
     if (st >= 11) { await G.say(['モーラン「むらを すくってくれて', 'ほんとうに ありがとう」']); return; }
     if (st < 3) { await G.say(['モーラン「みなみの もりを ぬけると', '商業都市エルムじゃ。', 'ぼうけんしゃギルドが あるぞ」']); await G.say(['「つかれたら じぶんの いえで', 'やすむと よい。ただじゃよ」']); return; }
     await G.say(['モーラン「リリィを たすけてくれて', 'ありがとう。エルムでの くらしは', 'どうじゃな？」']);
   },
   async moranWife(G) { await G.say(['「うちの ひとは むらの そんちょう。', 'おせっかいだけど いい ひとよ」']); },
-  async moranDefense(G) { await G.say(['モーラン「むらの ものは', 'いえの なかへ ひなん させた！', 'たのんだぞ！」']); },
+  async moranDefense(G) { await G.say(['モーラン「村の者は', '家の中へ避難させた！', '頼んだぞ！」']); },
+  // v2.4 C09（防衛中の 弱音）／ C11（防衛成功後）: 任意会話。防衛戦の 開始条件には しない
+  async dekuLeaf(G) { if (STEP() >= 11) { await G.say(['デク「あいつ……', '本当に新人なのか？」']); return; } await G.say(['デク「な、なんて魔物の数だ……」']); await G.say(['デク「こんなの', '相手にできるわけねえ！」']); },
+  async nouLeaf(G) { if (STEP() >= 11) { await G.say(['ノウ「俺たち、とんでもない奴に', 'ケンカ売っちまったんじゃ……」']); return; } await G.say(['ノウ「聞いてねえぞ……！」']); await G.say(['ノウ「こんな依頼、', '受けるんじゃなかった……」']); },
+  async bouLeaf(G) { if (STEP() >= 11) { await G.say(['ボウ「今度会ったら、', '謝っといた方が', 'いいんじゃねえか？」']); return; } await G.say(['ボウ「もうおしまいだ……」']); await G.say(['ボウ「俺、まだ死にたくねえよ……」']); },
   async lilyVillage(G) {
     const st = STEP();
+    if (st >= 12) { await G.say(['リリィ「お兄ちゃん、', '王都に行くの？」']); await G.say(['リリィ「私も大きくなったら', '冒険者になる！」']); await G.say(['リリィ「絶対、また', '会いに来てね！」']); return; }
     if (st >= 11) { await G.say(['リリィ「お兄ちゃん かっこよかった！', 'わたしも おおきくなったら', 'ぼうけんしゃに なる！」']); return; }
     if (st === 10) { await G.say(['リリィ「こわい……でも', 'お兄ちゃんが いるから だいじょうぶ！」']); return; }
     if (st < 4) { await G.say(['リリィ「お兄ちゃん、冒険者なの？', 'エルムの街に 行ってみたら？」']); return; }
@@ -265,10 +288,10 @@ Object.assign(DATA.talks, {
   async gard(G) {
     const st = STEP();
     if (st >= 12) await G.say(['ガルド「あの まっくろな ませき……', 'しらべがいが ありそうだぜ」']);
-    else if (st >= 4) await G.say(['ガルド「ぼうけんしゃか。', '自分に合った武器を', '使い込むことだな」']);
+    else if (st >= 4) await G.say(['ガルド「冒険者か。', '自分に合った武器を', '使い込むことだな」']);
     else await G.say(['ガルド「おう、かじやの ガルドだ。', 'ぶきの ことなら なんでも きけ」']);
     if (Cheat.is('godsmith')) {
-      await G.say(['ガルド「ほう……おまえ、', 'ふしぎな ちからを もってるな。', 'てっこうせき、1こ 25Gで ゆずるぜ」'], { keep: true });
+      await G.say(['ガルド「ほう……お前、', '不思議な力を持ってるな。', '鉄鉱石なら、1個25Gで譲るぜ」'], { keep: true });
       for (;;) {
         const c = await G.choose(['かう', 'やめる']); if (c !== 0) break;
         if (G.gold() < 25) { await G.say(['ガルド「ゴールドが たりねえな」']); break; }
@@ -287,7 +310,7 @@ Object.assign(DATA.talks, {
   },
   async zeno(G) {
     const st = STEP();
-    if (st === 5) return DATA.events.c1_zeno(G);
+    if (st === 5) return DATA.events.c1_dnb(G); // v2.4 C06: 旧ゼノ会話の 進行を 三連戦イベントで 置きかえ（step5 の セーブも ここから）
     if (st < 5) { await G.say(['ゼノ「……しんいりか。', 'まずは しょきゅう いらいでも', 'こなしてこい」']); return; }
     if (st >= 12) { await G.say(['ゼノ「やるじゃねえか。', 'おまえが いて たすかったぜ」']); return; }
     if (st >= 7 && st < 9) { await G.say(['ゼノ「どうくつは そこが ふかい。', 'やくそうは おおめに もっていけ」']); return; }
@@ -306,7 +329,7 @@ Object.assign(DATA.talks, {
     if (st === 4) {
       if (!s.q.herb && !s.q.slime) {
         await G.say(['エレナ「まずは薬草採取や', 'スライム討伐がおすすめです」']);
-        await G.say(['「いらいを 2つ うけつけます。', '・やくそう さいしゅ（3つ）', '・スライム とうばつ（3たい）」']);
+        await G.say(['エレナ「薬草を3つ集める依頼と、', 'スライムを3体倒す依頼が', 'あります」']);
         s.q.herb = 1; s.q.slime = 1; s.qBase.herb = 0; s.qBase.slime = s.slimeKills; // やくそうは うけるまえに とった ぶんも かぞえる（とりつくしで つまない） G.saveAuto(); G.sfx('item');
         await G.say(['いらいを うけた！', '（どちらも もりで たっせいできる）']);
         return;
@@ -315,22 +338,25 @@ Object.assign(DATA.talks, {
       for (const id of ['herb', 'slime']) if (s.q[id] === 1 && C1.count(id) >= DATA.ch1.quests[id].need) { any = true; await C1.reward(id); }
       if (s.q.herb === 2 && s.q.slime === 2) {
         C1.step(5); G.saveAuto();
-        await G.say(['エレナ「おつかれさまでした！', 'はじめての いらい たっせいですね」']);
-        await G.say(['「きゅうけいせきの ゼノさんにも', 'あいさつして おくと いいですよ」']);
-        return;
+        await G.say(['エレナ「お疲れさまでした！', '初めての依頼達成ですね」']);
+        await G.say(['エレナ「この調子なら、', 'ランクアップも早そうですね。', '頑張ってください！」']);
+        return DATA.events.c1_dnb(G); // v2.4 C06: 受付を 離れようとした ところを 3人が 囲む
       }
       if (!any) await G.say(['エレナ「いらいの しんちょく：', `やくそう ${Math.min(3, C1.count('herb'))}/3  スライム ${Math.min(3, C1.count('slime'))}/3`, 'がんばってくださいね」']);
       return;
     }
-    if (st === 5) { await G.say(['エレナ「きゅうけいせきの ゼノさんに', 'あいさつして きてください」']); return; }
+    if (st === 5) return DATA.events.c1_dnb(G); // 三連戦の とちゅうで 中断した セーブ・旧 step5 セーブ
     if (st === 6) return DATA.events.c1_caveQuest(G);
     if (st === 7) { await G.say(['エレナ「わすれのどうくつは', 'にしの もんの さきです。', 'さいおくを しらべてきてください」']); return; }
     if (st === 8) {
       if (!s.got.cave) {
-        await G.say(['エレナ「おかえりなさい！', 'ホブゴブリンに いじょうな まりょく……？」']);
+        await G.say(['エレナ「おかえりなさい！', 'えっ、あの洞窟に', 'ホブゴブリンが！？」']);
+        await G.say(['エレナ「早く討伐依頼を', '出さないと……えっ？」']);
+        await G.say(['エレナ「あなたが、', '一人で倒したんですか？」']);
+        await G.say(['エレナ「ホブゴブリンは', 'C級の魔物ですよ……！', 'それに、異常な魔力まで……」']);
         await C1.reward('cave');
         G.setFlag('c1_baltorOpen'); G.saveAuto();
-        await G.say(['エレナ「マスターに ほうこくを おねがいします。', 'おくの へやへ どうぞ」']);
+        await G.say(['エレナ「すみません。マスターに', '直接ご報告をお願いします。', '奥の部屋へどうぞ」']);
         return;
       }
       await G.say(['エレナ「おくの へやで', 'マスターが おまちです」']); return;
@@ -378,13 +404,13 @@ DATA.tileActs = {
 Object.assign(DATA.events, {
   // CH1-01 リーフ村: 目覚め・モーラン
   async c1_start(G) {
-    await G.say(['{name}「……ここは？」']);
-    await G.say(['{name}「本当に若返っている！」']);
-    await G.say(['モーラン「おお、めが さめたか。', 'ここはリーフ村という', '小さな村じゃよ」']);
-    await G.say(['モーラン「わしは そんちょうの モーラン。', 'むらの はずれで たおれていた', 'おまえさんを はこんできたんじゃ」']);
-    await G.say(['モーラン「みなみにしの あきやを かそう。', 'ベッドで ただで やすめるぞ」']);
-    await G.say(['モーラン「その こんぼうと ぬののふくは', 'もっていくと よい。', 'みを まもる くらいには なろう」']);
-    await G.say(['モーラン「みなみの もりを ぬけると', '商業都市エルム。', 'ぼうけんしゃギルドが あるぞ」']);
+    await G.say(['（……ここは？）']);
+    await G.say(['（本当に若返っている！）']);
+    await G.say(['モーラン「おお、目が覚めたか。', 'ここはリーフ村という', '小さな村じゃよ」']);
+    await G.say(['モーラン「わしは村長のモーラン。', '村の外れで倒れていたお前さんを、', 'ここへ運んできたんじゃ」']);
+    await G.say(['モーラン「南西にある', '空き家を貸そう。疲れたら、', 'そこで休むとよい」']);
+    await G.say(['モーラン「その棍棒と布の服は', '持っていくとよい。', '身を守る役には立つじゃろう」']);
+    await G.say(['モーラン「南の森を抜けると', '商業都市エルムじゃ。', '冒険者ギルドもあるぞ」']);
     C1.step(1); G.saveAuto();
   },
   // CH1-02 スライム初勝利
@@ -395,7 +421,7 @@ Object.assign(DATA.events, {
     const r = await G.battle('slime', { noRun: true });
     if (r !== 'win') return;
     G.setFlag('c1_slime'); C1.step(2); G.saveAuto();
-    await G.say(['{name}「よし……！', 'この からだ、うごきが かるい！」']);
+    await G.say(['{name}「よし……！', 'この身体、動きが軽い！」']);
     await G.say(['（もりの ひがしの ほうから', 'なにか きこえた きがする……）']);
   },
   // CH1-03 リリィ救出
@@ -404,54 +430,100 @@ Object.assign(DATA.events, {
     if (!G.flag('c1_slime')) await DATA.events.c1_slime(G);
     if (!G.flag('c1_slime')) return;
     await G.say(['リリィ「誰か、助けて！」'], { shake: true });
-    await G.say(['{name}「ゴブリン！？', 'まってろ、いま たすける！」']);
+    await G.say(['{name}「ゴブリン！？', '待ってろ、今助ける！」']);
     const r = await G.battle('goblin', { noRun: true });
     if (r !== 'win') return;
     G.setFlag('c1_lily'); C1.step(3); Bag.add('herb', 2); G.saveAuto();
     await G.say(['リリィ「ありがとう……！', 'お兄ちゃん、冒険者なの？」']);
-    await G.say(['{name}「いや、まだ ちがうけど……」']);
-    await G.say(['リリィ「エルムの街に 行ってみたら？', 'ギルドで とうろく できるよ！」']);
-    await G.say(['リリィ「これ、おれいの やくそう！', 'わたし むらへ かえるね」']);
-    G.sfx('item'); await G.say(['{name}は やくそうを 2つ てにいれた！', '（もりの きたひがしの みちから', 'エルムへ いけるように なった）']);
+    await G.say(['{name}「いや、違うけど……」']);
+    await G.say(['リリィ「エルムの街に', '行ってみたら？', 'ギルドで登録できるよ！」']);
+    await G.say(['リリィ「これ、お礼の薬草！', '私、村に帰るね」']);
+    G.sfx('item'); await G.say(['{name}は やくそうを 2つ てにいれた！']);
+    await G.say(['{name}「冒険者か……」']);
+    await G.say(['（もりの きたひがしの みちから', 'エルムへ いけるように なった）']);
   },
   // CH1-04 ギルド登録（F）＋ 修練の指輪
   async c1_register(G) {
-    await G.say(['エレナ「ぼうけんしゃギルドへ ようこそ！', 'うけつけの エレナです」']);
-    await G.say(['エレナ「ごとうろく ですね。', '最初はFランクからとなります」']);
+    await G.say(['エレナ「冒険者ギルドへ', 'ようこそ！', '受付のエレナです」']);
+    await G.say(['エレナ「ご登録ですね。', '最初はFランクからとなります」']);
     Bag.add('gcard'); ST().rank = 'F'; G.sfx('fanfare');
     await G.say(['{name}は ギルドカードを うけとった！', '（ランク F）']);
-    await G.say(['エレナ「それと、しんじん ぼうけんしゃへの', 'しきゅうひん「修練の指輪」です。', 'せんとうの けいけんちが 1.5ばいに」']);
-    if (Cheat.is('growth')) await G.say(['（超成長の けいけんち3ばいとは', 'かさならない。おおきい ほうが つかわれる）']);
-    if (!G.has('ring')) Bag.add('ring');
-    G.sfx('item'); await G.say(['{name}は 修練の指輪を てにいれた！']);
-    if (Game.S.eq.acc !== 'ring') {
-      await G.say(['いま そうび しますか？'], { keep: true });
-      if (await G.choose(['はい', 'いいえ']) === 0) { equip('ring'); await G.say(['修練の指輪を そうびした！']); }
+    // v2.4 C04: 修練の指輪は 捕食者・神匠のみ（超成長には 支給しない）。すでに 持っている 指輪は けさない（処理は 別途 確認）
+    if (!Cheat.is('growth')) {
+      await G.say(['エレナ「こちらは新人冒険者への', '支給品、修練の指輪です。']);
+      await G.say(['戦闘で得られる経験値が', '1.5倍になります」']);
+      if (!G.has('ring')) Bag.add('ring');
+      G.sfx('item'); await G.say(['{name}は 修練の指輪を てにいれた！']);
+      if (Game.S.eq.acc !== 'ring') {
+        await G.say(['いま そうび しますか？'], { keep: true });
+        if (await G.choose(['はい', 'いいえ']) === 0) { equip('ring'); await G.say(['修練の指輪を そうびした！']); }
+      }
     }
     await G.say(['{name}「今度は、自分の好きなように', '生きてみるか」']);
     C1.step(4); G.saveAuto();
-    await G.say(['エレナ「さっそく いらいを うけますか？', 'もういちど はなしかけてくださいね」']);
+    await G.say(['エレナ「さっそく依頼を受けますか？', '準備ができたら、もう一度', '話しかけてくださいね」']);
   },
-  // CH1-06 ゼノ
-  async c1_zeno(G) {
-    await G.say(['ゼノ「おまえが うわさの しんいりか。', 'スライムと やくそうで', 'いい きに なるなよ」']);
-    await G.say(['ゼノ「本物の魔物は、', '森のスライムみたいに', '甘くねえぞ」']);
-    await G.say(['{name}「ああ、忠告ありがとう。', '気を付けるよ」']);
-    await G.say(['（みためは 15さい、なかみは 50さい。', 'わかい ころの じぶんを', 'みているようだ……）']);
-    await G.say(['ゼノ「……へっ。うけつけで', 'エレナが よんでたぜ」']);
+  // CH1-06（v2.4 C06）先輩冒険者 デク・ノウ・ボウ との 三連戦 → ゼノ（旧ゼノ会話の 進行を 置きかえ）
+  // ・イベント戦闘: 通常の 全滅処理（ゴールド半減・復帰地点へ）を しない。にげられない
+  // ・途中の 勝利報酬は 保留。全勝時のみ ゴブリン3体分の EXP（各戦を 既存ゴブリン戦と 同じ 補正・切りすてで 計算して 合算）と 合計100G
+  // ・途中敗北: EXP・G とも 0、のこりの 戦闘と 3人の 戦闘後台詞を スキップして ゼノが とめに入る
+  // ・おわりに 勝敗を 問わず HP・MP を 最大値まで 回復（状態異常の 回復は 未確定のため しない）
+  async c1_dnb(G) {
+    if (STEP() !== 5) return;
+    const S = Game.S, cfg = DATA.ch1.dnb;
+    await G.say(['（受付を離れようとすると、', '3人の冒険者に囲まれた）']);
+    await G.say(['デク「おい、ガキ！', 'ここがどこだか', '分かってんのか？」']);
+    await G.say(['ノウ「新人のくせに、', 'エレナさんと楽しそうに', '話しやがって」']);
+    await G.say(['ボウ「ギルドカードを置いて、', 'とっとと家に帰りな」']);
+    await G.say(['{name}「悪いが、そういうわけには', 'いかないな」']);
+    let won = true;
+    for (const id of cfg.list) {
+      const r = await G.battle(id, { noRun: true, event: true });
+      if (r !== 'win') { won = false; break; }
+    }
+    // 結果を 1度に 書いて すぐ 保存（中断・再読込で 二重に もらえない）
+    let exp = 0, gold = 0, xm = 1, xsrc = '';
+    if (won) {
+      const gb = DATA.monsters[cfg.expOf]; [xm, xsrc] = Cheat.expInfo();
+      const per = Math.floor(gb.exp * (gb.ch ? DATA.ch1.expMul : 1) * xm); // battle.js の 戦闘EXPと 同じ 式
+      exp = per * cfg.list.length; gold = cfg.gold;
+      S.exp += exp; G.addGold(gold);
+    }
+    G.setFlag('c1_dnb', won ? 'win' : 'lose'); ST().dnb = { won, exp, gold };
+    S.hp = P.maxhp(); S.mp = P.maxmp();
     C1.step(6); G.saveAuto();
+    if (won) {
+      G.sfx('fanfare');
+      await G.say([`けいけんち ${exp}ポイントと`, `${gold}ゴールドを てにいれた！`].concat(xm > 1 ? [Cheat.is('growth') && xsrc === Cheat.def().name ? `（超成長の おんけい ×${xm}）` : `（${xsrc} ×${xm}）`] : []));
+      await G.levelUpField();
+      await G.say(['デク「くそっ……このガキ、', 'なんて強さだ！」']);
+      await G.say(['ボウ「このままじゃ', '済まさねえからな！」']);
+    }
+    await G.say(['？？？「お前ら、', 'いい加減にしねえか」']);
+    await G.say(['（B級冒険者のゼノが現れ、', '3人は引き下がった）']);
+    if (won) {
+      await G.say(['ゼノ「新人か。', 'なかなか強いみたいだが、', 'いい気になるなよ」']);
+      await G.say(['ゼノ「本物の魔物は、', 'こいつらみたいに', '甘くねえぞ」']);
+    } else {
+      await G.say(['ゼノ「新人か。無茶するなよ」']);
+      await G.say(['ゼノ「本物の魔物が相手なら、', '命を落としかねねえぞ」']);
+    }
+    await G.say(['{name}「ああ、忠告ありがとう。', '気を付けるよ」']);
+    await G.say(['（見た目は15歳、中身は50歳。', '若い頃の自分を', '見ているような気がした）']);
+    await G.say(['ゼノ「……へっ。受付で', 'エレナが呼んでたぜ」']);
+    S.hp = P.maxhp(); S.mp = P.maxmp(); G.saveAuto(); // イベント終了時: レベルアップ後も 最大値
   },
   // CH1-07 受注
   async c1_caveQuest(G) {
-    await G.say(['エレナ「忘却の洞窟で、', '最近魔物が増えている', 'という ほうこくが あります」']);
-    await G.say(['エレナ「にしの もんの さきです。', 'さいおくの ようすを', 'しらべてきて もらえますか？」']);
+    await G.say(['エレナ「忘却の洞窟で、', '最近魔物が増えているという', '報告があります」']);
+    await G.say(['エレナ「西の門の先です。', '最奥の様子を', '調べてきてもらえますか？」']);
     ST().q.cave = 1; C1.step(7); G.saveAuto(); G.sfx('item');
     await G.say(['いらい「わすれのどうくつ ちょうさ」を', 'うけた！（にしの もんが とおれる）']);
   },
   // CH1-07 ホブゴブリン
   async c1_hob(G) {
     if (G.flag('c1_hob')) return;
-    await G.say(['{name}「どうしてこれほどの', '魔物がいるんだ？」']);
+    await G.say(['{name}「どうしてこんな奴が、', 'ここにいるんだ？」']);
     await G.say(['ホブゴブリン「グオオオッ！」'], { shake: true });
     const r = await G.battle('hob', { noRun: true });
     if (r !== 'win') return;
@@ -462,19 +534,20 @@ Object.assign(DATA.events, {
     if (!G.flag('c1_hob')) { await G.say(['ぶきみな もようが ひかっている。']); return; }
     if (STEP() >= 8) { await G.say(['いじょうな まりょくの こんせきだ。', '（ギルドに ほうこくずみ）']); return; }
     await G.say(['ゆかに まほうじんの ような', 'こんせきが ある……', 'いじょうな まりょくを かんじる']);
-    await G.say(['{name}「この まりょくが', 'まものを よびよせて いるのか？', 'ギルドに ほうこくしよう」']);
+    await G.say(['{name}「この魔力が、', '魔物を呼び寄せているのか？」']);
+    await G.say(['{name}「ギルドに報告しよう」']);
     C1.step(8); G.saveAuto();
   },
   // CH1-08 バルトルへ報告 → CH1-09 緊急依頼
   async c1_report(G) {
-    await G.say(['バルトル「ギルドマスターの バルトルだ。', 'ほうこくは きいている」']);
-    await G.say(['バルトル「王国各地で', '魔物の数が 急激に', '増えている」']);
-    await G.say(['バルトル「いじょうな まりょく……', 'まさか……', 'スタンピードの前兆か？」']);
+    await G.say(['バルトル「ギルドマスターの', 'バルトルだ。', '報告は聞いている」']);
+    await G.say(['バルトル「王国各地で、', '魔物の数が', '急激に増えている」']);
+    await G.say(['バルトル「異常な魔力……', 'まさか、', 'スタンピードの前兆か？」']);
     C1.step(9); G.saveAuto();
     G.bgm(null);
     await G.say(['エレナ「マスター！', 'リーフ村方面から', '大量の魔物が！」'], { shake: true });
-    await G.say(['ゼノ「おい、しんいり。', 'お前の力が必要だ。', '力を貸してくれ！」']);
-    await G.say(['{name}「今度は俺が守る番だ！」']);
+    await G.say(['ゼノ「おい、新人。手を貸せ！', 'スタンピードだ。下手すりゃ', '村がなくなっちまうぞ」']);
+    await G.say(['{name}「俺を助けてくれた', '村のみんな……', '今度は俺が守る番だ」']);
     ST().q.stamp = 1; C1.step(10); G.saveAuto();
     G.bgm('shrine');
     await G.say(['いらい「スタンピード ぼうえい」を うけた！', 'すぐに リーフ村へ むかいますか？'], { keep: true });
@@ -485,7 +558,12 @@ Object.assign(DATA.events, {
   async c1_defense(G) {
     const s = ST(), W = DATA.ch1.waves;
     if (STEP() !== 10) return;
-    await G.say([s.wave ? `ゼノ「つづきだ！ ${W[s.wave].name}が くるぞ！」` : 'ゼノ「きたぞ！ まものの むれだ！', 'ここで くいとめる！」']);
+    if (s.wave) await G.say([`ゼノ「つづきだ！ ${W[s.wave].name}が くるぞ！」`]);
+    else {
+      await G.say(['ゼノ「来たぞ！ 魔物の群れだ！', 'ここで食い止める！」']);
+      await G.say(['ゼノ「俺は西側の魔物を', '食い止める！」']);
+      await G.say(['ゼノ「お前は正面を頼む。', '無理だと思ったら、', 'すぐに退けよ！」']);
+    }
     while (s.wave < W.length) {
       const wv = W[s.wave];
       await G.say([`― ${wv.name}（${s.wave + 1}/${W.length}） ―`]);
@@ -494,9 +572,10 @@ Object.assign(DATA.events, {
         if (r !== 'win') return; // まけ → 安全地点から さいちょうせん（クリアした なみは のこる）
       }
       s.wave++; G.saveAuto();
-      if (s.wave === 2 && !G.flag('c1_lilyHerb')) { G.setFlag('c1_lilyHerb'); Bag.add('herb', 3); G.sfx('item'); await G.say(['リリィ「お兄ちゃん、これ つかって！」', '{name}は やくそうを 3つ うけとった！']); }
+      // v2.4 C09: 第二波の あと リリィの 薬草（受け取りは 1回だけ）→ ゼノの 予告（第二波／第三波／最後の波）
+      if (s.wave === 2 && !G.flag('c1_lilyHerb')) { G.setFlag('c1_lilyHerb'); Bag.add('herb', 3); G.sfx('item'); await G.say(['リリィ「お兄ちゃん、これ使って！」', '{name}は やくそうを 3つ うけとった！']); }
       if (s.wave >= W.length) break;
-      await G.say([`ゼノ「${W[s.wave].name}が くる！`, 'いまの うちに じゅんびしろ！」'], { keep: true });
+      await G.say([['', 'ゼノ「第二波が来る！', 'ゼノ「第三波が来る！', 'ゼノ「最後の波だ！'][s.wave], '今のうちに準備しろ！」'], { keep: true });
       const c = await G.choose(['つぎへ', 'じゅんび', 'しりぞく']);
       if (c === 1) { await G.fieldMenu(); }
       if (c === 2) { await G.say(['ゼノ「よし、いったん さがれ。', 'もどったら こえを かけろ！」']); return; }
@@ -506,20 +585,24 @@ Object.assign(DATA.events, {
     await G.say(['ゴブリンリーダーを たおした！', 'まものの むれが にげていく……！']);
     await G.say(['ゴブリンリーダーの からだから', 'まっくろな ませきが', 'ころがりおちた。']);
     await G.say(['{name}は 黒い魔石を てにいれた！']);
-    await G.say(['ゼノ「やったな……！', 'ギルドへ ほうこくに もどるぞ」']);
+    await G.say(['ゼノ「まじか……', '乗り切っちまったな！」']);
+    await G.say(['ゼノ「よし、ギルドへ', '報告に戻るぞ」']);
     await DATA.events.c1_promote(G);
   },
   // CH1-10 D特別昇格・推薦状・黒い魔石 → 章クリア
   async c1_promote(G) {
     await G.warp('elm_guild', 8, 3, 'up');
-    await G.say(['バルトル「ようやった！', 'リーフ村を まもりぬいた', 'その はたらき、みごとだ」']);
+    await G.say(['バルトル「よくやった！', 'リーフ村を守り抜いた', 'その働き、見事だ」']);
     await C1.reward('stamp');
     await G.say(['バルトル「特別に', 'Dランク冒険者へ', '昇格させる！」']);
     ST().rank = 'D'; G.sfx('fanfare'); await G.say(['ギルドカードが Dランクに なった！']);
     await G.say(['バルトル「それと……', '王都への推薦状を', '受け取ってほしい」']);
     if (!G.has('letter')) Bag.add('letter'); G.sfx('item'); await G.say(['{name}は 推薦状を うけとった！']);
-    await G.say(['ガルド「その ませき、みせてみな。', '……こんな真っ黒な魔石は', '見たことがねえ」']);
-    await G.say(['{name}「この世界には', 'まだ知らないことが', 'たくさんありそうだな」']);
+    await G.say(['ガルド「その魔石、', '見せてくれるか。']);
+    await G.say(['……こんな真っ黒な魔石は', '見たことがないな」']);
+    await G.say(['ガルド「普通の魔石とは、', '明らかに何かが違う」']);
+    await G.say(['ガルド「王都なら、', 'これについて分かる奴が', 'いるかもしれん」']);
+    await G.say(['{name}「この世界には、', 'まだ知らないことが', 'たくさんありそうだな」']);
     const wasCleared = !!Game.S.flags.c1_clear; // 旧クリア済みセーブでは 章末CGを 再生しない
     C1.step(12); Game.S.flags.c1_clear = true; if (!Game.S.c1ClearTime) Game.S.c1ClearTime = Game.S.time; G.saveAuto();
     if (!wasCleared) await G.chapterEndCG(); // 章末イベントCG（保存のあと・章クリア画面の前）
