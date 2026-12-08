@@ -90,6 +90,9 @@ Object.assign(DATA.tiles, {
   'h': { spr: 'herbspot', pass: false, act: 'herb' }, 'm': { spr: 'orevein', pass: false, act: 'ore' },
   'B': { spr: 'board', pass: false, act: 'board' }, 'l': { spr: 'table', pass: false }, 'Y': { spr: 'anvil', pass: false, act: 'anvil' },
   'u': { spr: 'rug', pass: true }, 'Z': { spr: 'rune', pass: false, act: 'rune' },
+  // リーフ村・エルムの 内装に 追加した 家具（すべて 通行不可・見た目は js/gfx_n2.js）
+  'E': { spr: 'n2c_fireplace', pass: false }, 'L': { spr: 'n2c_table', pass: false }, 'J': { spr: 'n2c_chair', pass: false },
+  'O': { spr: 'n2c_pot', pass: false }, 'Q': { spr: 'n2c_bottle', pass: false }, 'G': { spr: 'n2c_plant', pass: false }, 'K': { spr: 'n2c_cupboard', pass: false },
 });
 
 // ---------- マップ ----------
@@ -98,8 +101,8 @@ Object.assign(DATA.tiles, {
   // 旧ドットクエストの マップ（はじまりのむら 等）は 消さずに のこす（旧テスト・旧セーブの 読みこみ用）。新しい 冒険からは 行かない
   for (const k of ['world', 'town', 'shrine', 'cave1', 'cave2']) if (DATA.maps[k]) DATA.maps[k].legacy = true;
   const pair = (outMap, inMap, name, bgm, extra = {}) => {
-    const [ox, oy] = D[outMap][inMap === 'elm_house2' ? 'elm_house2' : inMap], [ix, iy] = IN[inMap === 'elm_house2' ? 'elm_house' : inMap];
-    DATA.maps[inMap] = Object.assign({ name, bgm, fill: 'W', safe: true, rows: R[inMap === 'elm_house2' ? 'elm_house' : inMap], warps: [{ x: ix, y: iy, to: outMap, tx: ox, ty: oy + 1, dir: 'down' }], npcs: [] }, extra);
+    const [ox, oy] = D[outMap][inMap], [ix, iy] = IN[inMap] || IN.elm_house;   // elm_house2 は 専用の 行配列（ch1_maps.py）
+    DATA.maps[inMap] = Object.assign({ name, bgm, fill: 'W', safe: true, rows: R[inMap] || R.elm_house, warps: [{ x: ix, y: iy, to: outMap, tx: ox, ty: oy + 1, dir: 'down' }], npcs: [] }, extra);
     (DATA.maps[outMap].warps = DATA.maps[outMap].warps || []).push({ x: ox, y: oy, to: inMap, tx: ix, ty: iy - 1, dir: 'up' });
   };
   DATA.maps.leaf = { name: 'リーフ村', bgm: 'town', fill: 'T', safe: true, rows: R.leaf, buildings: DATA.ch1Buildings.leaf, warps: [

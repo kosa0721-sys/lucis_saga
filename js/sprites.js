@@ -1072,7 +1072,7 @@ function buildIcon() { // タイトル用の剣
   const r = new Raster(16, 48); r.rect(6, 0, 4, 32, 0); r.line(8, 2, 8, 30, 1); r.rect(1, 32, 14, 3, 2); r.rect(6, 35, 4, 9, 2); r.ell(8, 45, 3, 2.5, 1); r.outline(3);
   SPR.sword = r.canvas();
 }
-function buildSprites() { buildTiles(); buildChars(); buildMonsters(); buildIcon(); if (typeof buildCh1Tiles === 'function') { buildCh1Tiles(); buildCh1Chars(); buildCh1Monsters(); } if (typeof GFX_APPROVED !== 'undefined') buildApprovedGfx(); }
+function buildSprites() { buildTiles(); buildChars(); buildMonsters(); buildIcon(); if (typeof buildCh1Tiles === 'function') { buildCh1Tiles(); buildCh1Chars(); buildCh1Monsters(); } if (typeof GFX_APPROVED !== 'undefined') buildApprovedGfx(); if (typeof GFX_N2 !== 'undefined') buildN2Gfx(); }
 // ================= 第1章: 主要NPC（#nro0vi の 8人）・追加タイル・追加モンスター =================
 // 承認原画（character_sprites_reference_approved.png 等）の 髪型・衣装・シルエットの 特徴を 16x16・緑4階調に 落とした 暫定ドット。
 // 原画そのものは スプライトに しない。原画からの 精密な 差し替えは 残課題（README / 報告参照）。
@@ -1165,6 +1165,27 @@ function gfxStep(r, dir) {
   return o;
 }
 const GFX_TILE_ALIAS = { forest: 'tallgrass', counter: 'counterObj', board: 'boardIn', hwall: 'hwallWin', roof: 'roofMidC' };
+
+// ================= リーフ村・エルム／12施設内装の 新グラフィック n2_*（js/gfx_n2.js・tools/gfx_n2.py） =================
+// 使うのは リーフ村・エルム・12施設の 内装だけ（森・洞窟・旧マップは 従来どおり）。対応表は docs/asset_mapping_leaf_elm.md
+function n2Layer(...layers) { const c = mkCanvas(16, 16), g = c.getContext('2d'); for (const l of layers) if (l) g.drawImage(l, 0, 0); return c; }
+function buildN2Gfx() {
+  const G = GFX_N2;
+  for (const k in G.tiles) SPR['n2_' + k] = gfxRaster(G.tiles[k]).canvas();
+  for (const k in G.objs) { SPR['n2o_' + k] = gfxRaster(G.objs[k]).canvas(); SPR['n2c_' + k] = n2Layer(SPR.n2_floor, SPR['n2o_' + k]); } // 家具は 採用床の 上に 合成
+  SPR.n2_wellPlaza = n2Layer(SPR.n2_plaza, SPR.n2o_well);                // エルム中央の 井戸 (18,15): 広場の 石だたみの 上
+}
+// 現行タイルに 焼きこまれた 下地（草・床）の ピクセルだけを n2 の 下地に おきかえる（本体の ドットは そのまま）
+const N2_SWAP = {};
+function n2Swapped(spr, base) {
+  const key = base + ':' + spr; if (N2_SWAP[key]) return N2_SWAP[key];
+  const src = SPR[spr], ob = SPR[base], nb = SPR['n2_' + base];
+  if (!src || !ob || !nb || src.width !== 16 || src.height !== 16) return (N2_SWAP[key] = src || SPR.blank);
+  const px = cv => { const k = mkCanvas(16, 16), kg = k.getContext('2d', { willReadFrequently: true }); kg.drawImage(cv, 0, 0); return kg.getImageData(0, 0, 16, 16); };
+  const c = mkCanvas(16, 16), g = c.getContext('2d'), a = px(src), o = px(ob).data, n = px(nb).data;
+  for (let i = 0; i < 1024; i += 4) if (a.data[i + 3] > 0 && a.data[i] === o[i] && a.data[i + 1] === o[i + 1] && a.data[i + 2] === o[i + 2]) { a.data[i] = n[i]; a.data[i + 1] = n[i + 1]; a.data[i + 2] = n[i + 2]; }
+  g.putImageData(a, 0, 0); return (N2_SWAP[key] = c);
+}
 function buildApprovedGfx() {
   const G = GFX_APPROVED;
   // タイル（16x16）: 承認タイルで 上書き。名前の ちがう ものは 別名で

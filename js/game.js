@@ -178,7 +178,9 @@ function migrateSave(raw) {
   const L = DATA.levels[s.lv], al = s.cheat.allocated;
   s.hp = Math.min(s.hp, L.hp + al.hp); s.mp = Math.min(s.mp, L.mp + al.mp);
   // --- 場所（消えたマップ・範囲外・かべの中 → はじまりのむら）
-  const m = DATA.maps[s.map], x = num(s.x, -1, -1), y = num(s.y, -1, -1);
+  const m = DATA.maps[s.map]; let x = num(s.x, -1, -1), y = num(s.y, -1, -1);
+  // 新しく 置いた 家具の 上で 保存された 旧セーブ だけ: 同じ マップの いちばん 近い 安全な 床へ（ほかの 保存内容は そのまま）
+  if (m && y >= 0 && y < m.rows.length && x >= 0 && x < m.rows[0].length && N2_FURN[m.rows[y][x]]) { const q = safeFloorNear(m, x, y); if (q) { x = q.x; y = q.y; } }
   const okPos = m && y >= 0 && y < m.rows.length && x >= 0 && x < m.rows[0].length && DATA.tiles[m.rows[y][x]] && DATA.tiles[m.rows[y][x]].pass;
   if (!okPos) { s.map = def.map; s.x = def.x; s.y = def.y; s.dir = def.dir; } else { s.x = x; s.y = y; }
   // 旧ドットクエストの マップの セーブ（v3 以前）は 第1章の リーフ村から（つよさ・もちもの・恩恵は そのまま）
@@ -189,6 +191,26 @@ function migrateSave(raw) {
   const r = obj(s.respawn); s.respawn = (DATA.maps[r.map] && !DATA.maps[r.map].legacy) ? { map: r.map, x: num(r.x, 2), y: num(r.y, 2) } : { map: 'leaf_home', x: 2, y: 2 };
   if (!DIRS[s.dir]) s.dir = 'down';
   return s;
+}
+// 家具に ふさがれた 保存位置の 移動先: 同じ マップを 4方向 BFS（通れる セルだけを たどる）。
+// えらぶのは 通れる ふつうの セルで、家具・NPC の 位置・出入口（ワープ・とびら）・イベント発動セル・宝箱 では ない もの
+function safeFloorNear(m, sx, sy) {
+  const H = m.rows.length, W = m.rows[0].length, at = (x, y) => m.rows[y][x];
+  const pass = (x, y) => x >= 0 && y >= 0 && x < W && y < H && DATA.tiles[at(x, y)] && DATA.tiles[at(x, y)].pass && !N2_FURN[at(x, y)];
+  const npc = new Set((m.npcs || []).map(n => n.x + ',' + n.y));
+  const warp = new Set((m.warps || []).map(w => w.x + ',' + w.y));
+  const chest = new Set((m.chests || []).map(c => c.x + ',' + c.y));
+  const trig = (x, y) => (m.triggers || []).some(t => x >= t.x && x < t.x + t.w && y >= t.y && y < t.y + t.h);
+  const safe = (x, y) => { const k = x + ',' + y, sp = DATA.tiles[at(x, y)].spr; return !npc.has(k) && !warp.has(k) && !chest.has(k) && !trig(x, y) && sp !== 'door' && sp !== 'hdoor'; };
+  const seen = new Set([sx + ',' + sy]), q = [[sx, sy]];
+  while (q.length) {
+    const [x, y] = q.shift();
+    for (const [dx, dy] of [[0, 1], [-1, 0], [1, 0], [0, -1]]) {
+      const nx = x + dx, ny = y + dy, k = nx + ',' + ny; if (seen.has(k) || !pass(nx, ny)) continue;
+      seen.add(k); if (safe(nx, ny)) return { x: nx, y: ny }; q.push([nx, ny]);
+    }
+  }
+  return null;
 }
 function newState(name) {
   return { v: SAVE_VERSION, cheat: newCheatState(), name: name || 'ゆうしゃ', lv: 1, exp: 0, hp: 20, mp: 4, gold: 30, inv: [{ id: 'herb', n: 2 }], eq: { weapon: 'club', armor: 'cloth', acc: null },
@@ -333,8 +355,29 @@ function camera() {
   if (mh <= H) cy = (mh - H) / 2; else cy = Math.max(0, Math.min(mh - H, cy));
   return { cx: Math.round(cx), cy: Math.round(cy), px, py };
 }
+// リーフ村・エルム・12施設の 内装は 新グラフィック n2_*（論理の 文字・通行は そのまま。見た目だけ）
+const N2_MAPS = new Set(['leaf', 'elm', 'leaf_home', 'leaf_elder', 'leaf_house', 'leaf_shop', 'elm_guild', 'elm_inn', 'elm_weapon', 'elm_armor', 'elm_smith', 'elm_item', 'elm_house', 'elm_house2']);
+const N2_FURN = { E: 'fireplace', L: 'table', J: 'chair', O: 'pot', Q: 'bottle', G: 'plant', K: 'cupboard' }; // 今回 追加の 家具（通行不可）
+const n2Plaza = (x, y) => x >= 17 && x <= 23 && y >= 14 && y <= 18;            // エルム中央の 広場（道 34セル＋井戸）
+function n2Tile(c, t, x, y) {
+  const id = Game.mapId;
+  if (id === 'leaf' || id === 'elm') {
+    if (c === ':') return id === 'elm' ? (n2Plaza(x, y) ? SPR.n2_plaza : SPR.n2_pathTown) : SPR.n2_path;
+    if (c === 'w' && id === 'elm' && n2Plaza(x, y)) return SPR.n2_wellPlaza;
+    if (c === '.' || (Game.map.buildings && (t.spr === 'roof' || t.spr === 'hwall' || t.spr === 'hdoor'))) return SPR.n2_grass;
+    if (c === ',') return SPR.n2_grass2;
+    if (c === '*') return SPR.n2_flower;
+    return n2Swapped(t.spr, 'grass');                                         // 木・立て札・リーフの 井戸 など
+  }
+  if (c === 'f') return SPR.n2_floor;
+  if (c === 'W') return SPR.n2_wall;
+  if (c === 'd') return SPR.n2_floor_exit;                                    // 屋内の 出入口（12室の 出口＋ギルド奥 (8,4)）: 床＋左右 1px の 線
+  if (N2_FURN[c]) return SPR['n2c_' + N2_FURN[c]];
+  return n2Swapped(t.spr, 'floor');                                           // ベッド・本棚・カウンター・敷物・机 l・金床 Y・掲示板 B
+}
 function tileSprite(c, x, y) {
   const t = DATA.tiles[c]; if (!t) return SPR.blank;
+  if (SPR.n2_floor && N2_MAPS.has(Game.mapId)) { const s = n2Tile(c, t, x, y); if (s) return s; }
   if (Game.map.buildings && (t.spr === 'roof' || t.spr === 'hwall' || t.spr === 'hdoor')) return SPR[DATA.tiles['.'].spr] || SPR.blank; // 建物の 足もとは 草（外観は 1枚絵で 上から 描く）
   if (t.spr === 'water') return (Game.frame % 96) < 48 ? SPR.water : SPR.water2;
   if (SPR.ts_roofMidC && (t.spr === 'roof' || t.spr === 'hwall')) return buildingTile(t.spr, x, y);
@@ -360,7 +403,7 @@ function buildingTile(kind, x, y) {
 const BLD_IMG = {};
 function buildingImg(name) {
   let im = BLD_IMG[name];
-  if (!im) { im = BLD_IMG[name] = new Image(); im.onload = () => { im.ok = true; }; im.onerror = () => { im.ok = false; }; im.src = `assets/buildings/${name}.png?v=15`; }
+  if (!im) { im = BLD_IMG[name] = new Image(); im.onload = () => { im.ok = true; }; im.onerror = () => { im.ok = false; }; im.src = `assets/buildings/${name}.png?v=16`; }
   return im;
 }
 function preloadBuildings() { for (const n of ['house', 'guild', 'inn', 'item_shop', 'weapon_shop', 'armor_shop', 'smithy', 'elder_house']) buildingImg(n); }

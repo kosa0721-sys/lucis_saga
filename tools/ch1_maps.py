@@ -5,6 +5,7 @@ import json, random, sys, os
 from collections import deque
 
 PASS = set('.,F:=VCSfd*g<>Dqu')   # 歩けるタイル（js/data.js DATA.tiles と一致させる）
+# 家具（通行不可・chapter1.js DATA.tiles に登録）: E 暖炉 / L 机 / J 椅子 / O 壺 / Q 瓶 / G 鉢植え / K 棚（docs/asset_mapping_leaf_elm.md）
 
 class M:
     def __init__(s, w, h, fill):
@@ -40,7 +41,7 @@ maps, meta = {}, {}
 # ================= リーフ村 24x24 =================
 lv = M(24, 24, 'T')
 lv.rect(1, 1, 22, 22, '.')
-for (x, y) in [(2, 9), (20, 10), (3, 20), (19, 21), (8, 2), (15, 12), (6, 12)]: lv.set(x, y, ',')
+for (x, y) in [(2, 9), (20, 10), (3, 20), (19, 21), (8, 2), (6, 12)]: lv.set(x, y, ',')   # (15,12) は 通常の草（承認 t135u: 新グラフィック組み込み）
 lv.vline(11, 5, 23, ':'); lv.hline(4, 18, 9, ':'); lv.hline(4, 18, 18, ':')
 lv.vline(4, 5, 9, ':'); lv.vline(17, 5, 9, ':'); lv.vline(4, 17, 18, ':'); lv.vline(17, 17, 18, ':')
 d_elder = lv.house(2, 2, 6, 2)        # 北西 村長宅（モーラン）
@@ -112,10 +113,10 @@ maps['elm'] = el
 # ================= 室内 =================
 def interior(name, w, h, deco):
     m, dx = room(w, h); deco(m); maps[name] = m; return (dx, h - 1)
-def d_home_f(m): m.set(1, 1, 'b'); m.set(6, 1, 'k'); m.set(3, 2, 'u'); m.set(4, 2, 'u')
-def d_elder_f(m): m.set(1, 1, 'k'); m.set(2, 1, 'k'); m.set(6, 1, 'b'); m.rect(3, 3, 2, 1, 'u')
-def d_house_f(m): m.set(1, 1, 'b'); m.set(6, 1, 'k')
-def d_shop_f(m): m.hline(2, 5, 3, 'c'); m.set(1, 1, 'k'); m.set(6, 1, 'k')
+def d_home_f(m): m.set(1, 1, 'b'); m.set(6, 1, 'k'); m.set(3, 2, 'u'); m.set(4, 2, 'u'); m.set(1, 4, 'L'); m.set(2, 4, 'J')
+def d_elder_f(m): m.set(1, 1, 'k'); m.set(2, 1, 'k'); m.set(6, 1, 'b'); m.rect(3, 3, 2, 1, 'u'); m.set(3, 1, 'L'); m.set(4, 1, 'J')
+def d_house_f(m): m.set(1, 1, 'b'); m.set(6, 1, 'k'); m.set(1, 2, 'E'); m.set(6, 4, 'L'); m.set(6, 5, 'J')
+def d_shop_f(m): m.hline(2, 5, 3, 'c'); m.set(1, 1, 'k'); m.set(6, 1, 'k'); m.set(1, 2, 'O')
 door = {}
 door['leaf_home'] = interior('leaf_home', 8, 7, d_home_f)
 door['leaf_elder'] = interior('leaf_elder', 8, 7, d_elder_f)
@@ -125,17 +126,21 @@ def d_guild_f(m):
     # 北: バルトルの部屋（y1-3）/ y4: しきり（中央に とびら）/ 中央: 受付（エレナ）/ 西: 依頼掲示板 / 東: 素材買取 / 南: 休憩席（ゼノ）
     m.hline(1, 14, 4, 'W'); m.set(8, 4, 'd'); m.set(2, 1, 'k'); m.set(13, 1, 'k'); m.rect(7, 1, 3, 1, 'u')
     m.hline(6, 10, 7, 'c'); m.set(1, 6, 'B'); m.set(1, 7, 'B'); m.hline(12, 14, 7, 'c')
-    m.set(3, 10, 'l'); m.set(12, 10, 'l')
+    m.set(3, 10, 'l'); m.set(12, 10, 'l'); m.set(5, 1, 'L'); m.set(2, 10, 'J'); m.set(13, 10, 'J')
 door['elm_guild'] = interior('elm_guild', 16, 13, d_guild_f)
-def d_inn_f(m): m.hline(2, 5, 3, 'c'); m.set(7, 1, 'b'); m.set(8, 1, 'b'); m.set(8, 4, 'b')
+def d_inn_f(m): m.hline(2, 5, 3, 'c'); m.set(7, 1, 'b'); m.set(8, 1, 'b'); m.set(8, 4, 'b'); m.set(1, 1, 'K'); m.set(8, 5, 'G')
 door['elm_inn'] = interior('elm_inn', 10, 7, d_inn_f)
 def d_weap_f(m): m.hline(2, 5, 3, 'c'); m.set(1, 1, 'k'); m.set(6, 1, 'k')
 door['elm_weapon'] = interior('elm_weapon', 8, 7, d_weap_f)
 door['elm_armor'] = interior('elm_armor', 8, 7, d_weap_f)
 def d_smith_f(m): m.hline(2, 6, 3, 'c'); m.set(1, 1, 'Y'); m.set(7, 1, 'k')
 door['elm_smith'] = interior('elm_smith', 9, 7, d_smith_f)
-door['elm_item'] = interior('elm_item', 8, 7, d_shop_f)
-door['elm_house'] = interior('elm_house', 8, 7, d_house_f)
+def d_item_f(m): m.hline(2, 5, 3, 'c'); m.set(1, 1, 'k'); m.set(6, 1, 'k'); m.set(2, 1, 'K'); m.set(5, 1, 'Q')
+door['elm_item'] = interior('elm_item', 8, 7, d_item_f)
+def d_eh1_f(m): m.set(1, 1, 'b'); m.set(6, 1, 'k'); m.set(1, 2, 'E'); m.set(6, 3, 'L'); m.set(6, 4, 'J')
+door['elm_house'] = interior('elm_house', 8, 7, d_eh1_f)
+def d_eh2_f(m): m.set(1, 1, 'b'); m.set(6, 1, 'k'); m.set(1, 2, 'G'); m.set(6, 2, 'O'); m.set(1, 4, 'L')   # elm_house2 は 専用の 行配列（以前は elm_house と 共用）
+door['elm_house2'] = interior('elm_house2', 8, 7, d_eh2_f)
 
 # ================= 忘却の洞窟（迷路）=================
 def maze(w, h, seed, loops=0.08):
