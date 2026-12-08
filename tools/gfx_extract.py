@@ -142,12 +142,14 @@ def ts_levels(rgb):
 
 # ---------------------------------------------------------------- 新規魔物（#oz8fmh）
 # 承認シートの 各パネルの 戦闘背景を のぞいて 魔物だけを 切りだす。target_h = 戦闘画面での 高さ(px)
+# パネル内側の 明るい領域の 外接矩形から さらに 内側へ 3px/2px よせる処理を しない もの（作業枠を そのまま 使う）
+NO_PANEL_INSET = ('hob', 'leader')
 MONS = {  # name: (panel box x0,y0,x1,y1 in source, target_h)
     'boar':   ((300, 110, 860, 320), 40),
     'wolf':   ((925, 110, 1490, 320), 42),
     'mirage': ((20, 640, 600, 870), 30),
-    'hob':    ((620, 640, 1180, 870), 50),
-    'leader': ((1225, 640, 1610, 870), 54),
+    'hob':    ((650, 596, 936, 781), 52),   # 作業枠: 頭（耳・頭頂）まで 入る。ゴーレムと 同じ 高さ 52
+    'leader': ((1205, 588, 1492, 781), 52), # 作業枠: 王冠と 剣先まで 入る。ゴーレムと 同じ 高さ 52
 }
 def mon_levels(rgb):
     return ts_levels(rgb)
@@ -163,6 +165,8 @@ def extract_monsters():
         bi = np.argmax(ndimage.sum(np.ones_like(lb), lb, range(1, nb + 1))) + 1
         yy, xx = np.where(lb == bi)
         ay0, ay1, ax0, ax1 = yy.min() + 3, yy.max() - 2, xx.min() + 3, xx.max() - 2
+        if name in NO_PANEL_INSET:   # 作業枠を そのまま 使う（内側へ よせる 3px/2px で 頭・足元が 欠けるため）
+            ay0, ay1, ax0, ax1 = 0, pan.shape[0], 0, pan.shape[1]
         sub = pan[ay0:ay1, ax0:ax1]
         L = lum(sub.astype(float))
         # 背景（明るい 黄緑のベタ＋点々）: 明るく 彩度の ある 色。魔物は 暗い 輪郭で かこまれている
@@ -346,7 +350,7 @@ HOBMAP = ((620, 640, 1180, 870),)
 
 def extract_hobmap():
     # マップ上の ホブゴブリン（16x20）: 承認 戦闘絵を そのまま 縮小
-    g = MONS['hob']; MONS['hob_map'] = (g[0], 20)
+    MONS['hob_map'] = (HOBMAP[0], 20)   # マップ用は 従来の 枠の まま（戦闘用 hob の 作業枠とは 別）
     m = extract_monsters()['hob_map']; del MONS['hob_map']
     # 横に 長いので 中央（からだ）だけ 16px に 切る
     h, w = m.shape
