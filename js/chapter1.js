@@ -17,6 +17,40 @@ DATA.ch1 = {
   // map: マップ用の キー（SPR.npcd_<キー>）。null に すると スタンピード／クリア後の 配置を 出さない（preview は テスト専用）
   // battle: 戦闘用の キー（SPR.mon_<キー>）
   dnbArt: { map: { deku: 'deku', nou: 'nou', bou: 'bou' }, battle: { deku: 'deku', nou: 'nou', bou: 'bou' }, preview: false },
+  // C06 ギルド内の 配置（マス座標）。出口ワープは (8,12)。直前マス (8,11) で 三連戦が 自動開始。
+  // 初期: 左側で デクとノウが 同じ行、ボウは デクの真下（y=10 の x=4 は 床。x=2,3,12,13 は 家具で 通れない）。ゼノは 右側。
+  // 包囲: 主人公の 左・上・右。戦闘後の ゼノは ノウの右＝ボウの上 (9,10)。点線は 目安で、移動は 直交1マスずつ。
+  dnbGuild: {
+    trigger: [8, 11],
+    exit: [8, 12],
+    home: {
+      dekuG: [4, 9, 'down', 'deku'],
+      nouG: [5, 9, 'down', 'nou'],
+      bouG: [4, 10, 'down', 'bou'],
+    },
+    zenoHome: [12, 9, 'left'],
+    ring: {
+      dekuG: [7, 11, 'right'], // 左
+      nouG: [8, 10, 'down'],   // 上
+      bouG: [9, 11, 'left'],   // 右
+    },
+    zenoNear: [9, 10, 'left'], // ノウの右、ボウの上
+    paths: {
+      // ノウは東から南。デクは y=10 の 机・椅子（x=2,3）を 西に 避けてから 出口側を東へ。この2本は 重ならない。
+      nouG: [[6, 9], [7, 9], [8, 9], [8, 10]],
+      dekuG: [[3, 9], [2, 9], [1, 9], [1, 10], [1, 11], [2, 11], [3, 11], [4, 11], [5, 11], [6, 11], [7, 11]],
+      // ボウは 2人が 着いてから。ノウ(8,10)・デク(7,11)・主人公(8,11)を 通らない。
+      bouG: [[5, 10], [6, 10], [6, 9], [7, 9], [8, 9], [9, 9], [9, 10], [9, 11]],
+    },
+    back: {
+      nouG: [[8, 9], [7, 9], [6, 9], [5, 9]],
+      // (4,10)は ボウの 初期位置なので、デクが 先に 抜けてから ボウが 戻る。
+      dekuG: [[6, 11], [5, 11], [4, 11], [4, 10], [4, 9]],
+      bouG: [[9, 10], [8, 10], [7, 10], [6, 10], [5, 10], [4, 10]],
+    },
+    zenoGo: [[11, 9], [10, 9], [9, 9], [9, 10]],
+    zenoBack: [[9, 9], [10, 9], [11, 9], [12, 9]],
+  },
   // 依頼（クエスト固定EXPの 合計 200）: 報酬は 完了フラグと 同時に 1回だけ（再読込・再報告で 二重に もらえない）
   quests: {
     herb:  { name: 'やくそう さいしゅ', need: 3, exp: 30, gold: 40, desc: 'もりで やくそうを 3つ あつめる' },
@@ -174,8 +208,13 @@ Object.assign(DATA.tiles, {
     { id: 'gstaff', x: 8, y: 5, spr: 'man', talk: 'guildStaff', show: S => !S.flags.c1_baltorOpen },
     { id: 'baltor', x: 8, y: 2, spr: 'baltor', talk: 'baltor' },
     { id: 'buyer', x: 13, y: 6, spr: 'merchant', talk: 'buyer' },
-    { id: 'zeno', x: 4, y: 10, spr: 'zeno', talk: 'zeno', show: S => S.story.step !== 10 },
+    { id: 'zeno', x: DATA.ch1.dnbGuild.zenoHome[0], y: DATA.ch1.dnbGuild.zenoHome[1], dir: DATA.ch1.dnbGuild.zenoHome[2], spr: 'zeno', talk: 'zeno', show: S => S.story.step !== 10 },
     { id: 'gadv', x: 11, y: 10, spr: 'guard', move: true, talk: 'guildAdv' },
+    // デク・ノウ・ボウ: ギルド初訪問（step<10）から 室内に いる。防衛（step10〜）は リーフ村側へ 移るので ここでは 出さない。
+    ...Object.entries(DATA.ch1.dnbGuild.home).map(([id, [x, y, dir, who]]) => ({
+      id, x, y, dir, spr: (DATA.ch1.dnbArt.map || {})[who] || null, talk: 'dnbGuild',
+      show: S => S.story.step < 10 && C1.dnbVisible(),
+    })),
   ] });
   pair('elm', 'elm_inn', 'エルムの やどや', 'town', { npcs: [{ id: 'innk', x: 3, y: 2, spr: 'man', talk: 'elmInn' }] });
   pair('elm', 'elm_weapon', 'エルムの ぶきや', 'town', { npcs: [{ id: 'wshop', x: 3, y: 2, spr: 'merchant', talk: 'elmWeapon' }] });
@@ -226,6 +265,14 @@ const C1 = {
   },
   // デク・ノウ・ボウの マップ配置を 出すか（マップ用スプライトが ある とき。preview は 検証専用）
   dnbVisible() { const a = DATA.ch1.dnbArt; return !!(a.map || a.preview); },
+  // 出口直前で 三連戦を 始めるか。セーブ項目は 増やさない（step5 かつ c1_dnb 未了）。
+  dnbLock: false,
+  _dnbRun: false,
+  dnbReady() {
+    if (this._dnbRun || this.dnbLock) return false;
+    const t = DATA.ch1.dnbGuild.trigger, S = Game.S;
+    return Game.mapId === 'elm_guild' && Game.p && Game.p.x === t[0] && Game.p.y === t[1] && STEP() === 5 && !(S && S.flags && S.flags.c1_dnb);
+  },
   count(id) { const s = ST(); if (id === 'herb') return s.herbPicked - (s.qBase.herb || 0); if (id === 'slime') return s.slimeKills - (s.qBase.slime || 0); return 0; },
 };
 
@@ -303,6 +350,7 @@ Object.assign(DATA.talks, {
   // ===== ギルド =====
   async guildStaff(G) { await G.say(['しょくいん「おくは ギルドマスターの', 'へやです。いまは とおせません」']); },
   async buyer(G) { await G.say(['「そざい かいとり まどぐちです。', 'いらない ものを かいとりますよ」']); await Shop.sellOnly(); },
+  async dnbGuild() { /* 三連戦前の 立ち話は ない。C06 の 台詞は 出口の イベントだけ */ },
   async guildAdv(G) {
     const st = STEP();
     if (st >= 12) { await G.say(['「スタンピードを とめた しんじんって', 'おまえか！ たいしたもんだ」']); return; }
@@ -310,7 +358,6 @@ Object.assign(DATA.talks, {
   },
   async zeno(G) {
     const st = STEP();
-    if (st === 5) return DATA.events.c1_dnb(G); // v2.4 C06: 旧ゼノ会話の 進行を 三連戦イベントで 置きかえ（step5 の セーブも ここから）
     if (st < 5) { await G.say(['ゼノ「……しんいりか。', 'まずは しょきゅう いらいでも', 'こなしてこい」']); return; }
     if (st >= 12) { await G.say(['ゼノ「やるじゃねえか。', 'おまえが いて たすかったぜ」']); return; }
     if (st >= 7 && st < 9) { await G.say(['ゼノ「どうくつは そこが ふかい。', 'やくそうは おおめに もっていけ」']); return; }
@@ -340,12 +387,12 @@ Object.assign(DATA.talks, {
         C1.step(5); G.saveAuto();
         await G.say(['エレナ「お疲れさまでした！', '初めての依頼達成ですね」']);
         await G.say(['エレナ「この調子なら、', 'ランクアップも早そうですね。', '頑張ってください！」']);
-        return DATA.events.c1_dnb(G); // v2.4 C06: 受付を 離れようとした ところを 3人が 囲む
+        return; // v2.4 C06: 三連戦は 出口直前のマスに 着いてから 始まる
       }
       if (!any) await G.say(['エレナ「いらいの しんちょく：', `やくそう ${Math.min(3, C1.count('herb'))}/3  スライム ${Math.min(3, C1.count('slime'))}/3`, 'がんばってくださいね」']);
       return;
     }
-    if (st === 5) return DATA.events.c1_dnb(G); // 三連戦の とちゅうで 中断した セーブ・旧 step5 セーブ
+    // step5（両方の 報告ずみ・三連戦 未了。旧セーブも 同じ）は 出口直前まで ふつうに 話せる
     if (st === 6) return DATA.events.c1_caveQuest(G);
     if (st === 7) { await G.say(['エレナ「わすれのどうくつは', 'にしの もんの さきです。', 'さいおくを しらべてきてください」']); return; }
     if (st === 8) {
@@ -463,55 +510,95 @@ Object.assign(DATA.events, {
     C1.step(4); G.saveAuto();
     await G.say(['エレナ「さっそく依頼を受けますか？', '準備ができたら、もう一度', '話しかけてくださいね」']);
   },
-  // CH1-06（v2.4 C06）先輩冒険者 デク・ノウ・ボウ との 三連戦 → ゼノ（旧ゼノ会話の 進行を 置きかえ）
+  // CH1-06（v2.4 C06）先輩冒険者 デク・ノウ・ボウ との 三連戦 → ゼノ
+  // 開始は ギルド出口の 直前マス（DATA.ch1.dnbGuild.trigger）。主人公の 位置は 動かさない。
+  // NPC は 既存の 歩行（1マスずつ・途中フレームあり）だけで 動き、瞬間移動しない。
   // ・イベント戦闘: 通常の 全滅処理（ゴールド半減・復帰地点へ）を しない。にげられない
   // ・途中の 勝利報酬は 保留。全勝時のみ ゴブリン3体分の EXP（各戦を 既存ゴブリン戦と 同じ 補正・切りすてで 計算して 合算）と 合計100G
   // ・途中敗北: EXP・G とも 0、のこりの 戦闘と 3人の 戦闘後台詞を スキップして ゼノが とめに入る
   // ・おわりに 勝敗を 問わず HP・MP を 最大値まで 回復（状態異常の 回復は 未確定のため しない）
+  // セーブ項目は 増やさない。step5 = 両方の 報告ずみ・未了（旧セーブも 出口直前から 再開）。c1_dnb と step6 以降は 再発しない。
   async c1_dnb(G) {
-    if (STEP() !== 5) return;
-    const S = Game.S, cfg = DATA.ch1.dnb;
-    await G.say(['（受付を離れようとすると、', '3人の冒険者に囲まれた）']);
-    await G.say(['デク「おい、ガキ！', 'ここがどこだか', '分かってんのか？」']);
-    await G.say(['ノウ「新人のくせに、', 'エレナさんと楽しそうに', '話しやがって」']);
-    await G.say(['ボウ「ギルドカードを置いて、', 'とっとと家に帰りな」']);
-    await G.say(['{name}「悪いが、そういうわけには', 'いかないな」']);
-    let won = true;
-    for (const id of cfg.list) {
-      const r = await G.battle(id, { noRun: true, event: true });
-      if (r !== 'win') { won = false; break; }
+    if (C1._dnbRun || STEP() !== 5 || G.flag('c1_dnb')) return;
+    C1._dnbRun = true; C1.dnbLock = true;
+    const lay = DATA.ch1.dnbGuild;
+    try {
+      const avoid = new Set();
+      const add = list => list.forEach(([x, y]) => avoid.add(x + ',' + y));
+      Object.keys(lay.paths).forEach(id => add(lay.paths[id]));
+      Object.keys(lay.back).forEach(id => add(lay.back[id]));
+      add(lay.zenoGo); add(lay.zenoBack);
+      avoid.add(lay.trigger[0] + ',' + lay.trigger[1]);
+      avoid.add(lay.exit[0] + ',' + lay.exit[1]);
+      await G.parkNpcs(avoid, ['dekuG', 'nouG', 'bouG', 'zeno']);
+      // ノウとデクは 経路が 重ならないので 同時に。ボウは そのあと（2人の 経路を 横切るため）。
+      await G.walkNpcs([{ id: 'nouG', path: lay.paths.nouG }, { id: 'dekuG', path: lay.paths.dekuG }]);
+      await G.walkNpcs([{ id: 'bouG', path: lay.paths.bouG }]);
+      for (const id of ['dekuG', 'nouG', 'bouG']) await G.walkTo(id, lay.ring[id][0], lay.ring[id][1]);
+      for (const id of ['dekuG', 'nouG', 'bouG']) G.faceNpc(id, lay.ring[id][2]);
+      await wait(40); // 囲んで こちらを 向いた 状態を 見せてから 会話
+      const S = Game.S, cfg = DATA.ch1.dnb;
+      await G.say(['（受付を離れようとすると、', '3人の冒険者に囲まれた）']);
+      await G.say(['デク「おい、ガキ！', 'ここがどこだか', '分かってんのか？」']);
+      await G.say(['ノウ「新人のくせに、', 'エレナさんと楽しそうに', '話しやがって」']);
+      await G.say(['ボウ「ギルドカードを置いて、', 'とっとと家に帰りな」']);
+      await G.say(['{name}「悪いが、そういうわけには', 'いかないな」']);
+      let won = true;
+      for (const id of cfg.list) {
+        const r = await G.battle(id, { noRun: true, event: true });
+        if (r !== 'win') { won = false; break; }
+      }
+      await wait(36); // 戦闘前の 包囲配置の まま マップへ 戻っている
+      // 結果を 1度に 書いて すぐ 保存（中断・再読込で 二重に もらえない）
+      let exp = 0, gold = 0, xm = 1, xsrc = '';
+      if (won) {
+        const gb = DATA.monsters[cfg.expOf]; [xm, xsrc] = Cheat.expInfo();
+        const per = Math.floor(gb.exp * (gb.ch ? DATA.ch1.expMul : 1) * xm); // battle.js の 戦闘EXPと 同じ 式
+        exp = per * cfg.list.length; gold = cfg.gold;
+        S.exp += exp; G.addGold(gold);
+      }
+      G.setFlag('c1_dnb', won ? 'win' : 'lose'); ST().dnb = { won, exp, gold };
+      S.hp = P.maxhp(); S.mp = P.maxmp();
+      C1.step(6); G.saveAuto();
+      if (won) {
+        G.sfx('fanfare');
+        await G.say([`けいけんち ${exp}ポイントと`, `${gold}ゴールドを てにいれた！`].concat(xm > 1 ? [Cheat.is('growth') && xsrc === Cheat.def().name ? `（超成長の おんけい ×${xm}）` : `（${xsrc} ×${xm}）`] : []));
+        await G.levelUpField();
+        await G.say(['デク「くそっ……このガキ、', 'なんて強さだ！」']);
+        await G.say(['ボウ「このままじゃ', '済まさねえからな！」']);
+      }
+      await G.walkNpcs([{ id: 'zeno', path: lay.zenoGo }]);
+      await G.walkTo('zeno', lay.zenoNear[0], lay.zenoNear[1]);
+      G.faceNpc('zeno', lay.zenoNear[2]);
+      await wait(28);
+      await G.say(['？？？「お前ら、', 'いい加減にしねえか」']);
+      await G.say(['（B級冒険者のゼノが現れ、', '3人は引き下がった）']);
+      if (won) {
+        await G.say(['ゼノ「新人か。', 'なかなか強いみたいだが、', 'いい気になるなよ」']);
+        await G.say(['ゼノ「本物の魔物は、', 'こいつらみたいに', '甘くねえぞ」']);
+      } else {
+        await G.say(['ゼノ「新人か。無茶するなよ」']);
+        await G.say(['ゼノ「本物の魔物が相手なら、', '命を落としかねねえぞ」']);
+      }
+      await G.say(['{name}「ああ、忠告ありがとう。', '気を付けるよ」']);
+      await G.say(['（見た目は15歳、中身は50歳。', '若い頃の自分を', '見ているような気がした）']);
+      await G.say(['ゼノ「……へっ。受付で', 'エレナが呼んでたぜ」']);
+      await G.walkNpcs([{ id: 'zeno', path: lay.zenoBack }]);
+      await G.walkTo('zeno', lay.zenoHome[0], lay.zenoHome[1]);
+      G.resetNpcFacing('zeno');
+      await G.walkNpcs([{ id: 'nouG', path: lay.back.nouG }, { id: 'dekuG', path: lay.back.dekuG }]);
+      await G.walkNpcs([{ id: 'bouG', path: lay.back.bouG }]);
+      for (const id of ['dekuG', 'nouG', 'bouG']) {
+        const h = lay.home[id];
+        await G.walkTo(id, h[0], h[1]);
+        G.resetNpcFacing(id);
+      }
+      await wait(8);
+      S.hp = P.maxhp(); S.mp = P.maxmp(); G.saveAuto(); // イベント終了時: レベルアップ後も 最大値
+    } finally {
+      for (const d of ['up', 'down', 'left', 'right']) Input.release(d);
+      C1._dnbRun = false; C1.dnbLock = false;
     }
-    // 結果を 1度に 書いて すぐ 保存（中断・再読込で 二重に もらえない）
-    let exp = 0, gold = 0, xm = 1, xsrc = '';
-    if (won) {
-      const gb = DATA.monsters[cfg.expOf]; [xm, xsrc] = Cheat.expInfo();
-      const per = Math.floor(gb.exp * (gb.ch ? DATA.ch1.expMul : 1) * xm); // battle.js の 戦闘EXPと 同じ 式
-      exp = per * cfg.list.length; gold = cfg.gold;
-      S.exp += exp; G.addGold(gold);
-    }
-    G.setFlag('c1_dnb', won ? 'win' : 'lose'); ST().dnb = { won, exp, gold };
-    S.hp = P.maxhp(); S.mp = P.maxmp();
-    C1.step(6); G.saveAuto();
-    if (won) {
-      G.sfx('fanfare');
-      await G.say([`けいけんち ${exp}ポイントと`, `${gold}ゴールドを てにいれた！`].concat(xm > 1 ? [Cheat.is('growth') && xsrc === Cheat.def().name ? `（超成長の おんけい ×${xm}）` : `（${xsrc} ×${xm}）`] : []));
-      await G.levelUpField();
-      await G.say(['デク「くそっ……このガキ、', 'なんて強さだ！」']);
-      await G.say(['ボウ「このままじゃ', '済まさねえからな！」']);
-    }
-    await G.say(['？？？「お前ら、', 'いい加減にしねえか」']);
-    await G.say(['（B級冒険者のゼノが現れ、', '3人は引き下がった）']);
-    if (won) {
-      await G.say(['ゼノ「新人か。', 'なかなか強いみたいだが、', 'いい気になるなよ」']);
-      await G.say(['ゼノ「本物の魔物は、', 'こいつらみたいに', '甘くねえぞ」']);
-    } else {
-      await G.say(['ゼノ「新人か。無茶するなよ」']);
-      await G.say(['ゼノ「本物の魔物が相手なら、', '命を落としかねねえぞ」']);
-    }
-    await G.say(['{name}「ああ、忠告ありがとう。', '気を付けるよ」']);
-    await G.say(['（見た目は15歳、中身は50歳。', '若い頃の自分を', '見ているような気がした）']);
-    await G.say(['ゼノ「……へっ。受付で', 'エレナが呼んでたぜ」']);
-    S.hp = P.maxhp(); S.mp = P.maxmp(); G.saveAuto(); // イベント終了時: レベルアップ後も 最大値
   },
   // CH1-07 受注
   async c1_caveQuest(G) {
