@@ -511,7 +511,7 @@ function buildingTile(kind, x, y) {
 const BLD_IMG = {};
 function buildingImg(name) {
   let im = BLD_IMG[name];
-  if (!im) { im = BLD_IMG[name] = new Image(); im.onload = () => { im.ok = true; }; im.onerror = () => { im.ok = false; }; im.src = `assets/buildings/${name}.png?v=20`; }
+  if (!im) { im = BLD_IMG[name] = new Image(); im.onload = () => { im.ok = true; }; im.onerror = () => { im.ok = false; }; im.src = `assets/buildings/${name}.png?v=21`; }
   return im;
 }
 function preloadBuildings() { for (const n of ['house', 'guild', 'inn', 'item_shop', 'weapon_shop', 'armor_shop', 'smithy', 'elder_house']) buildingImg(n); }
