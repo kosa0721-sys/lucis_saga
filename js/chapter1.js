@@ -18,33 +18,38 @@ DATA.ch1 = {
   // battle: 戦闘用の キー（SPR.mon_<キー>）
   dnbArt: { map: { deku: 'deku', nou: 'nou', bou: 'bou' }, battle: { deku: 'deku', nou: 'nou', bou: 'bou' }, preview: false },
   // C06 ギルド内の 配置（マス座標）。出口ワープは (8,12)。直前マス (8,11) で 三連戦が 自動開始。
-  // 初期位置は 中央通路 (x=8)・出口・ゼノ(4,10)・カウンターを ふさがない。包囲は 主人公の 左・上・右。
+  // 初期: 左側で デクとノウが 同じ行、ボウは デクの真下（y=10 の x=4 は 床。x=2,3,12,13 は 家具で 通れない）。ゼノは 右側。
+  // 包囲: 主人公の 左・上・右。戦闘後の ゼノは ノウの右＝ボウの上 (9,10)。点線は 目安で、移動は 直交1マスずつ。
   dnbGuild: {
     trigger: [8, 11],
     exit: [8, 12],
     home: {
-      dekuG: [5, 9, 'down', 'deku'],
-      nouG: [6, 8, 'down', 'nou'],
-      bouG: [10, 8, 'down', 'bou'],
+      dekuG: [4, 9, 'down', 'deku'],
+      nouG: [5, 9, 'down', 'nou'],
+      bouG: [4, 10, 'down', 'bou'],
     },
+    zenoHome: [12, 9, 'left'],
     ring: {
       dekuG: [7, 11, 'right'], // 左
       nouG: [8, 10, 'down'],   // 上
       bouG: [9, 11, 'left'],   // 右
     },
-    zenoNear: [7, 10, 'down'],
+    zenoNear: [9, 10, 'left'], // ノウの右、ボウの上
     paths: {
-      dekuG: [[5, 10], [5, 11], [6, 11], [7, 11]],
-      nouG: [[7, 8], [8, 8], [8, 9], [8, 10]],
-      bouG: [[10, 9], [9, 9], [9, 10], [9, 11]],
+      // ノウは東から南。デクは y=10 の 机・椅子（x=2,3）を 西に 避けてから 出口側を東へ。この2本は 重ならない。
+      nouG: [[6, 9], [7, 9], [8, 9], [8, 10]],
+      dekuG: [[3, 9], [2, 9], [1, 9], [1, 10], [1, 11], [2, 11], [3, 11], [4, 11], [5, 11], [6, 11], [7, 11]],
+      // ボウは 2人が 着いてから。ノウ(8,10)・デク(7,11)・主人公(8,11)を 通らない。
+      bouG: [[5, 10], [6, 10], [6, 9], [7, 9], [8, 9], [9, 9], [9, 10], [9, 11]],
     },
     back: {
-      dekuG: [[6, 11], [5, 11], [5, 10], [5, 9]],
-      nouG: [[8, 9], [8, 8], [7, 8], [6, 8]],
-      bouG: [[9, 10], [9, 9], [10, 9], [10, 8]],
+      nouG: [[8, 9], [7, 9], [6, 9], [5, 9]],
+      // (4,10)は ボウの 初期位置なので、デクが 先に 抜けてから ボウが 戻る。
+      dekuG: [[6, 11], [5, 11], [4, 11], [4, 10], [4, 9]],
+      bouG: [[9, 10], [8, 10], [7, 10], [6, 10], [5, 10], [4, 10]],
     },
-    zenoGo: [[5, 10], [6, 10], [7, 10]],
-    zenoBack: [[6, 10], [5, 10], [4, 10]],
+    zenoGo: [[11, 9], [10, 9], [9, 9], [9, 10]],
+    zenoBack: [[9, 9], [10, 9], [11, 9], [12, 9]],
   },
   // 依頼（クエスト固定EXPの 合計 200）: 報酬は 完了フラグと 同時に 1回だけ（再読込・再報告で 二重に もらえない）
   quests: {
@@ -203,7 +208,7 @@ Object.assign(DATA.tiles, {
     { id: 'gstaff', x: 8, y: 5, spr: 'man', talk: 'guildStaff', show: S => !S.flags.c1_baltorOpen },
     { id: 'baltor', x: 8, y: 2, spr: 'baltor', talk: 'baltor' },
     { id: 'buyer', x: 13, y: 6, spr: 'merchant', talk: 'buyer' },
-    { id: 'zeno', x: 4, y: 10, dir: 'down', spr: 'zeno', talk: 'zeno', show: S => S.story.step !== 10 },
+    { id: 'zeno', x: DATA.ch1.dnbGuild.zenoHome[0], y: DATA.ch1.dnbGuild.zenoHome[1], dir: DATA.ch1.dnbGuild.zenoHome[2], spr: 'zeno', talk: 'zeno', show: S => S.story.step !== 10 },
     { id: 'gadv', x: 11, y: 10, spr: 'guard', move: true, talk: 'guildAdv' },
     // デク・ノウ・ボウ: ギルド初訪問（step<10）から 室内に いる。防衛（step10〜）は リーフ村側へ 移るので ここでは 出さない。
     ...Object.entries(DATA.ch1.dnbGuild.home).map(([id, [x, y, dir, who]]) => ({
@@ -526,7 +531,9 @@ Object.assign(DATA.events, {
       avoid.add(lay.trigger[0] + ',' + lay.trigger[1]);
       avoid.add(lay.exit[0] + ',' + lay.exit[1]);
       await G.parkNpcs(avoid, ['dekuG', 'nouG', 'bouG', 'zeno']);
-      await G.walkNpcs(['dekuG', 'nouG', 'bouG'].map(id => ({ id, path: lay.paths[id] })));
+      // ノウとデクは 経路が 重ならないので 同時に。ボウは そのあと（2人の 経路を 横切るため）。
+      await G.walkNpcs([{ id: 'nouG', path: lay.paths.nouG }, { id: 'dekuG', path: lay.paths.dekuG }]);
+      await G.walkNpcs([{ id: 'bouG', path: lay.paths.bouG }]);
       for (const id of ['dekuG', 'nouG', 'bouG']) await G.walkTo(id, lay.ring[id][0], lay.ring[id][1]);
       for (const id of ['dekuG', 'nouG', 'bouG']) G.faceNpc(id, lay.ring[id][2]);
       await wait(40); // 囲んで こちらを 向いた 状態を 見せてから 会話
@@ -577,9 +584,10 @@ Object.assign(DATA.events, {
       await G.say(['（見た目は15歳、中身は50歳。', '若い頃の自分を', '見ているような気がした）']);
       await G.say(['ゼノ「……へっ。受付で', 'エレナが呼んでたぜ」']);
       await G.walkNpcs([{ id: 'zeno', path: lay.zenoBack }]);
-      await G.walkTo('zeno', 4, 10);
+      await G.walkTo('zeno', lay.zenoHome[0], lay.zenoHome[1]);
       G.resetNpcFacing('zeno');
-      await G.walkNpcs(['dekuG', 'nouG', 'bouG'].map(id => ({ id, path: lay.back[id] })));
+      await G.walkNpcs([{ id: 'nouG', path: lay.back.nouG }, { id: 'dekuG', path: lay.back.dekuG }]);
+      await G.walkNpcs([{ id: 'bouG', path: lay.back.bouG }]);
       for (const id of ['dekuG', 'nouG', 'bouG']) {
         const h = lay.home[id];
         await G.walkTo(id, h[0], h[1]);
