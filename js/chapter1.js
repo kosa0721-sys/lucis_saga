@@ -249,7 +249,7 @@ Object.assign(DATA.shops, {
 
 // ---------- 小さな 共通処理 ----------
 // 第1章 章末イベントCG（承認原画 chapter1_ending_approved.png → プロローグCGと同じ規則で 320x288・緑4階調）
-DATA.ch1EndScene = { id: 'c1_end', img: 'assets/scenes/chapter1_ending_320.png?v=19', script: ['（さて……次は', 'どんな冒険が待っているんだろうな）'] };
+DATA.ch1EndScene = { id: 'c1_end', img: 'assets/scenes/chapter1_ending_320.png?v=20', script: ['（さて……次は', 'どんな冒険が待っているんだろうな）'] };
 
 const C1 = {
   step(n) { const s = ST(); if (s.step < n) s.step = n; for (let i = 1; i <= s.step; i++) Game.S.flags['c1s' + i] = true; },
