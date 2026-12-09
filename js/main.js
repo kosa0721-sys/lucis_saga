@@ -138,6 +138,7 @@ async function continueGame() {
   Game.mode = 'field'; loadMap(s.map, s.x, s.y, s.dir);
   await fadeIn();
   await say(['ぼうけんを さいかいします。']);
+  if (typeof C1 !== 'undefined' && C1.dnbReady && C1.dnbReady()) await DATA.events.c1_dnb(G);
 }
 
 // ---------- なまえ入力 ----------
@@ -346,6 +347,8 @@ window.__test = {
       mag: S && P.mag(), luk: S && P.luk(), maxLv: S && P.maxLv(), story: S && S.story ? JSON.parse(JSON.stringify(S.story)) : null, mapName: Game.map && Game.map.name,
       battle: Battle.B && { id: Battle.B.id, name: Battle.B.m.name, hp: Battle.B.hp, defend: !!Battle.B.defend, log: Battle.B.log.slice(), hist: (Battle.B.hist || []).slice() },
       msg: Game.lastMsg && UI.stack.includes(Game.lastMsg) ? Game.lastMsg.pages.flat().join('/') : null,
+      frame: Game.frame, dnbLock: !!(typeof C1 !== 'undefined' && C1.dnbLock),
+      npcPos: Game.npcs ? Game.npcs.filter(n => !npcGone(n)).map(n => ({ id: n.def.id, x: n.x, y: n.y, tx: n.tx, ty: n.ty, moving: !!n.moving, prog: n.prog | 0, dir: n.face || n.dir || n.def.dir || 'down' })) : [],
       menu: (UI.top() && UI.top().items) ? UI.top().items.map(i => i.label) : null, sel: UI.top() && UI.top().sel, bgm: Audio8.current, save: !!loadSave(), npcs: Game.npcs ? Game.npcs.filter(n => !npcGone(n)).map(n => n.def.id) : [], fade: FADE };
   },
   press(b) { Input.tap(b); }, hold(b) { Input.press(b); }, release(b) { Input.release(b); },

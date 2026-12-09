@@ -242,14 +242,16 @@ function loadMap(id, x, y, dir) {
 async function warpTo(id, x, y, dir, sfx = 'door') {
   Game.busy = true; Audio8.sfx(sfx);
   await fadeOut(); loadMap(id, x, y, dir); saveGame(true);
-  await wait(4); await fadeIn(); Game.busy = false;
+  await wait(4); await fadeIn();
+  if (typeof C1 !== 'undefined' && C1.dnbReady && C1.dnbReady()) await DATA.events.c1_dnb(G);
+  Game.busy = false;
 }
 
 // ---------- フィールド更新 ----------
 function fieldUpdate() {
   const p = Game.p;
   Game.npcs.forEach(n => npcUpdate(n));
-  if (Game.busy || UI.active) return;
+  if (Game.busy || UI.active || (typeof C1 !== 'undefined' && C1.dnbLock)) return;
   if (p.moving) {
     p.prog += 2; p.anim++;
     if (p.prog >= TS) { p.x = p.tx; p.y = p.ty; p.moving = false; p.prog = 0; onStep(); if (Game.busy || UI.active || Game.mode !== 'field') return; }
@@ -267,16 +269,118 @@ function fieldUpdate() {
   }
 }
 function npcUpdate(n) {
-  if (n.moving) { n.prog += 1; if (n.prog >= TS) { n.x = n.tx; n.y = n.ty; n.moving = false; n.prog = 0; } return; }
-  if (!n.def.move || Game.busy || UI.active) return;
+  if (n.moving) {
+    n.prog += 1; n.anim = (n.anim | 0) + 1; // 既存の 2コマ歩き（charSteps）。1マス 16フレームで 途中位置を 描く
+    if (n.prog >= TS) { n.x = n.tx; n.y = n.ty; n.moving = false; n.prog = 0; }
+    return;
+  }
+  if (!n.def.move || Game.busy || UI.active || (typeof C1 !== 'undefined' && C1.dnbLock)) return;
   if (--n.t > 0) return;
   n.t = rint(60, 180);
   const ds = Object.keys(DIRS), d = ds[rint(0, 3)], [dx, dy] = DIRS[d], nx = n.x + dx, ny = n.y + dy;
   if (Math.abs(nx - n.hx) > 2 || Math.abs(ny - n.hy) > 2) return;
   if (!passable(nx, ny, n)) return;
   if (DATA.tiles[tileAt(nx, ny)].spr === 'door') return;
-  n.tx = nx; n.ty = ny; n.moving = true; n.prog = 0; n.dir = d; n.face = null;
+  n.tx = nx; n.ty = ny; n.moving = true; n.prog = 0; n.anim = 0; n.dir = d; n.face = null;
 }
+// ---------- 脚本つきの 歩行（C06 など）。1マスずつ・既存の npcUpdate で 補間する。離れたマスへは 動かさない ----------
+function npcById(id) { return Game.npcs.find(n => n.def.id === id && !npcGone(n)); }
+function tileOpen(x, y, who) {
+  if (!passable(x, y, who)) return false;
+  const t = DATA.tiles[tileAt(x, y)];
+  if (!t || t.spr === 'door' || t.spr === 'hdoor') return false;
+  if ((Game.map.warps || []).some(w => w.x === x && w.y === y)) return false;
+  return true;
+}
+function beginStep(n, x, y) {
+  const dx = x - n.x, dy = y - n.y;
+  if (Math.abs(dx) + Math.abs(dy) !== 1) return false;
+  if (!tileOpen(x, y, n)) return false;
+  n.face = null;
+  n.dir = dx < 0 ? 'left' : dx > 0 ? 'right' : dy < 0 ? 'up' : 'down';
+  n.tx = x; n.ty = y; n.moving = true; n.prog = 0; n.anim = 0;
+  return true;
+}
+function bfsPath(n, gx, gy) {
+  const key = (x, y) => x + ',' + y;
+  if (n.x === gx && n.y === gy) return [];
+  const q = [[n.x, n.y]], prev = new Map([[key(n.x, n.y), null]]);
+  while (q.length) {
+    const [x, y] = q.shift();
+    for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+      const nx = x + dx, ny = y + dy, k = key(nx, ny);
+      if (prev.has(k) || !tileOpen(nx, ny, n)) continue;
+      prev.set(k, [x, y]); q.push([nx, ny]);
+      if (nx === gx && ny === gy) { q.length = 0; break; }
+    }
+  }
+  if (!prev.has(key(gx, gy))) return null;
+  const path = []; let cur = [gx, gy];
+  while (cur && (cur[0] !== n.x || cur[1] !== n.y)) { path.push(cur); cur = prev.get(key(cur[0], cur[1])); }
+  path.reverse();
+  return path;
+}
+function nearestOpen(n, avoid) {
+  const key = (x, y) => x + ',' + y;
+  const q = [[n.x, n.y]], seen = new Set([key(n.x, n.y)]);
+  while (q.length) {
+    const [x, y] = q.shift();
+    if ((x !== n.x || y !== n.y) && !avoid.has(key(x, y))) return { x, y };
+    for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+      const nx = x + dx, ny = y + dy, k = key(nx, ny);
+      if (seen.has(k) || !tileOpen(nx, ny, n)) continue;
+      seen.add(k); q.push([nx, ny]);
+    }
+  }
+  return null;
+}
+async function walkNpcs(specs) {
+  const groups = specs.map(s => ({ n: npcById(s.id), path: (s.path || []).map(p => [p[0], p[1]]) })).filter(g => g.n);
+  let frames = 0, stall = 0;
+  while (groups.some(g => g.path.length || g.n.moving)) {
+    if (++frames > 1200) { console.warn('walkNpcs timeout'); break; }
+    let stepped = false;
+    for (const g of groups) {
+      if (g.n.moving || !g.path.length) { if (g.n.moving) stepped = true; continue; }
+      const [x, y] = g.path[0];
+      if (!beginStep(g.n, x, y)) continue;
+      g.path.shift(); stepped = true; stall = 0;
+    }
+    if (!stepped) {
+      if (++stall > 45) { console.warn('walkNpcs stalled', groups.map(g => [g.n.def.id, g.n.x, g.n.y, g.path[0]])); break; }
+    }
+    await wait(1);
+  }
+}
+async function walkTo(id, x, y) {
+  const n = npcById(id);
+  if (!n) return false;
+  let guard = 0;
+  while ((n.x !== x || n.y !== y || n.moving) && guard++ < 8) {
+    if (n.moving) { await walkNpcs([{ id, path: [] }]); continue; }
+    if (n.x === x && n.y === y) return true;
+    const path = bfsPath(n, x, y);
+    if (!path || !path.length) { console.warn('walkTo blocked', id, n.x, n.y, x, y); return false; }
+    await walkNpcs([{ id, path }]);
+  }
+  return n.x === x && n.y === y && !n.moving;
+}
+async function parkNpcs(avoid, keep) {
+  const keepSet = new Set(keep || []);
+  let guard = 0;
+  while (Game.npcs.some(n => n.moving) && guard++ < 80) await wait(1);
+  for (const n of Game.npcs.slice()) {
+    if (npcGone(n) || keepSet.has(n.def.id) || !avoid.has(n.x + ',' + n.y)) continue;
+    const spot = nearestOpen(n, avoid);
+    if (!spot) { console.warn('park failed', n.def.id); continue; }
+    await walkTo(n.def.id, spot.x, spot.y);
+  }
+}
+G.walkNpcs = walkNpcs;
+G.walkTo = walkTo;
+G.parkNpcs = parkNpcs;
+G.faceNpc = (id, dir) => { const n = npcById(id); if (!n) return; n.face = dir; n.dir = dir; };
+G.resetNpcFacing = id => { const n = npcById(id); if (!n) return; n.face = null; n.dir = n.def.dir || 'down'; };
 function runScript(fn) {
   Game.busy = true; Input.clear();
   return Promise.resolve().then(fn).catch(e => console.error(e)).finally(() => { Game.busy = false; Input.clear(); });
@@ -291,6 +395,9 @@ function onStep() {
     if (S.hp > 1) { S.hp--; Audio8.sfx('poison'); }
   }
   if (P.acc() === 'regen' && S.steps % 2 === 0) S.hp = Math.min(P.maxhp(), S.hp + 1);
+  // C06: 出口の 直前マスに 着いたら デク・ノウ・ボウ戦（操作は runScript が 止める）
+  if (typeof C1 !== 'undefined' && C1.dnbReady && C1.dnbReady()) { runScript(() => DATA.events.c1_dnb(G)); return; }
+  if (typeof C1 !== 'undefined' && C1.dnbLock) return;
   // ワープ
   const w = (Game.map.warps || []).find(w => w.x === p.x && w.y === p.y);
   if (w) {
@@ -423,7 +530,7 @@ function fieldDraw() {
     let x = n.x * TS, y = n.y * TS; if (n.moving) { x += (n.tx - n.x) * n.prog; y += (n.ty - n.y) * n.prog; }
     if (n.def.pendingArt && !n.def.spr) return { y, draw: () => {} }; // 承認スプライト待ちの NPC は 絵を かかない（代わりの絵は つかわない）
     // 向き: はなしかけ中(face) → 歩いた向き(dir) → 定義の 初期向き(def.dir: デク・ノウ・ボウの 'up') → 正面
-    return { y, draw: () => { const D = SPR['npcd_' + n.def.spr], fr = (D && D[n.face || n.dir || n.def.dir || 'down']) || SPR['npc_' + n.def.spr] || SPR.npc_man, img = fr[(Game.frame >> 5) % 2]; ctx.drawImage(img, x - cx - (img.width - 16) / 2, y - cy - (n.def.big ? 0 : 2) - Math.max(0, img.height - 16)); } }; // 横: 足元中央（幅 16 超の 枠は 左右に 均等に はみ出す）
+    return { y, draw: () => { const D = SPR['npcd_' + n.def.spr], fr = (D && D[n.face || n.dir || n.def.dir || 'down']) || SPR['npc_' + n.def.spr] || SPR.npc_man, img = fr[n.moving ? ((n.anim >> 2) % 2) : ((Game.frame >> 5) % 2)]; ctx.drawImage(img, x - cx - (img.width - 16) / 2, y - cy - (n.def.big ? 0 : 2) - Math.max(0, img.height - 16)); } }; // 横: 足元中央（幅 16 超の 枠は 左右に 均等に はみ出す）。歩行中は 既存の 歩きコマ
   });
   // 建物（原画から 切り出した 1枚絵）: とびら行の 下端で 前後を きめる（同じ行の キャラより 手前）
   for (const b of (m.buildings || [])) { const img = buildingImg(b.spr); if (img.ok) ents.push({ y: b.door[1] * TS + 0.5, draw: () => ctx.drawImage(img, b.x - cx, b.y - cy) }); }
