@@ -288,7 +288,8 @@ function npcUpdate(n) {
   const ds = Object.keys(DIRS), d = ds[rint(0, 3)], [dx, dy] = DIRS[d], nx = n.x + dx, ny = n.y + dy;
   if (Math.abs(nx - n.hx) > 2 || Math.abs(ny - n.hy) > 2) return;
   if (!passable(nx, ny, n)) return;
-  if (DATA.tiles[tileAt(nx, ny)].spr === 'door') return;
+  if (['door', 'hdoor'].includes(DATA.tiles[tileAt(nx, ny)].spr)) return; // 歩く NPC は 建物の とびら（hdoor）にも のらない
+  if (n.def.keepOut && n.def.keepOut.some(([kx, ky]) => kx === nx && ky === ny)) return; // 歩く 子どもの 移動範囲から のぞく マス（戸口の 前など）
   n.tx = nx; n.ty = ny; n.moving = true; n.prog = 0; n.anim = 0; n.dir = d; n.face = null;
 }
 // ---------- 脚本つきの 歩行（C06 など）。1マスずつ・既存の npcUpdate で 補間する。離れたマスへは 動かさない ----------

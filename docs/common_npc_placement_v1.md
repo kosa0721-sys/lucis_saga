@@ -36,3 +36,12 @@
 - 会話: 既存 NPC 38件（リーフ村 step1/3/9/11・エルム step1/5/9/11）の 台詞が 配置前の main(v23) と 完全一致。新NPC 12人すべてに はなしかけられ、台詞が 上表と 一致し、こちらを むく。防衛(step10)の ゼノ会話は これまでどおり 始まる。
 - 歩く NPC: 通れない マス・ドア・ワープの 上に 出ない、±2 の 範囲内、ほかの NPC と 重ならない。
 - 古い セーブ（main v23 で 作成した v5）を つづきから で 読みこめる。コンソールエラー 0。
+
+## 追加 v2（2026-12-12・ユーザー承認 pt168u と 追加指示）
+
+- 既存の 名前のない 汎用の 村人・町人の スプライトだけを 版A の 新スプライトに 置きかえた（台詞・位置・動き・イベントは そのまま）。
+  - リーフ村: lwoman woman→villager_female、lboy boy→villager_boy、loldman oldman→villager_old_male、lman（民家）man→villager_male
+  - エルム: eman man→townsman_male、ewoman woman→townsman_female、eboy boy→townsman_boy、eh1（民家・老人）oldman→townsman_male（町人に 老人の 絵が ないため 成人男性）、eh2（民家）woman→townsman_female
+  - 変えない: モーラン、リリィ、ゼノ、エレナ、ガルド、店員（lshop・innk・wshop・ashop・ishop・buyer）、門番 egate、ギルド職員 gstaff、ギルドの 冒険者 gadv、モーランの 妻 mwife（家族で 固有の 役）、デク・ノウ・ボウ、バルトル。旧ドットクエストの マップ（legacy）の NPC も 対象外。
+- 台詞の 変更 3件: cvOldFemale「あたたかい スープは／からだも こころも／げんきに してくれるよ」、ctFemale「ギルドが あるから／いろんな ところから／ひとが あつまるのよ」、ctHousewife「もりには おそろしい／まものが いるそうよ。／こどもだけでは いかせられないわ」。
+- 歩く NPC は 建物の とびら（hdoor）に のらないように した（game.js npcUpdate）。eboy は keepOut: (26,29)（戸口の 前）と (26,30)（その 手前の 通路）に 入らない。

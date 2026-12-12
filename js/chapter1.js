@@ -162,9 +162,9 @@ Object.assign(DATA.tiles, {
       { id: 'moranD', x: 13, y: 19, spr: 'moran', talk: 'moranDefense', show: S => S.story.step === 10 },
       { id: 'zenoD', x: 11, y: 20, spr: 'zeno', talk: 'zenoDefense', show: S => S.story.step === 10 },
       { id: 'lily', x: 9, y: 11, spr: 'lily', move: true, talk: 'lilyVillage', show: S => S.story.step >= 3 },
-      { id: 'lwoman', x: 15, y: 7, spr: 'woman', move: true, talk: 'leafWoman' },
-      { id: 'lboy', x: 7, y: 19, spr: 'boy', move: true, talk: 'leafBoy' },
-      { id: 'loldman', x: 19, y: 11, spr: 'oldman', talk: 'leafOldman' },
+      { id: 'lwoman', x: 15, y: 7, spr: 'villager_female', move: true, talk: 'leafWoman' },
+      { id: 'lboy', x: 7, y: 19, spr: 'villager_boy', move: true, talk: 'leafBoy' },
+      { id: 'loldman', x: 19, y: 11, spr: 'villager_old_male', talk: 'leafOldman' },
       // 汎用村人 6種（承認済み・docs/common_npc_sprites_v1.md）。防衛（step10）は モーランが 村の者を 家の中へ 避難させるので 出さない。
       // 立ち位置は 道・出入口・井戸の 前（話しかけ マス）を ふさがない 場所。move は ひろい 草地の ±2 マスだけ。
       { id: 'cvMale', x: 13, y: 11, dir: 'right', spr: 'villager_male', talk: 'cvMale', show: S => S.story.step !== 10 },
@@ -177,7 +177,7 @@ Object.assign(DATA.tiles, {
     signs: [{ x: 10, y: 21, text: ['「リーフ村」', 'みなみ：リーフの森', '（もりを ぬけると 商業都市エルム）'] }] };
   pair('leaf', 'leaf_home', 'かりずまい', 'town', { restBed: true, npcs: [], signs: [] });
   pair('leaf', 'leaf_elder', 'そんちょうの いえ', 'town', { npcs: [{ id: 'mwife', x: 5, y: 3, spr: 'woman', talk: 'moranWife' }] });
-  pair('leaf', 'leaf_house', 'みんか', 'town', { npcs: [{ id: 'lman', x: 3, y: 3, spr: 'man', move: true, talk: 'leafMan' }] });
+  pair('leaf', 'leaf_house', 'みんか', 'town', { npcs: [{ id: 'lman', x: 3, y: 3, spr: 'villager_male', move: true, talk: 'leafMan' }] });
   pair('leaf', 'leaf_shop', 'リーフ村の どうぐや', 'town', { npcs: [{ id: 'lshop', x: 3, y: 2, spr: 'merchant', talk: 'leafShop' }] });
 
   DATA.maps.forest = { name: 'リーフの森', bgm: 'field', fill: 'T', rows: R.forest,
@@ -206,9 +206,9 @@ Object.assign(DATA.tiles, {
     ],
     npcs: [
       { id: 'egate', x: 1, y: 15, spr: 'guard', talk: 'elmGateW' },
-      { id: 'eman', x: 23, y: 18, spr: 'man', move: true, talk: 'elmMan' },
-      { id: 'ewoman', x: 15, y: 9, spr: 'woman', move: true, talk: 'elmWoman' },
-      { id: 'eboy', x: 25, y: 29, spr: 'boy', move: true, talk: 'elmBoy' },
+      { id: 'eman', x: 23, y: 18, spr: 'townsman_male', move: true, talk: 'elmMan' },
+      { id: 'ewoman', x: 15, y: 9, spr: 'townsman_female', move: true, talk: 'elmWoman' },
+      { id: 'eboy', x: 25, y: 29, spr: 'townsman_boy', move: true, talk: 'elmBoy', keepOut: [[26, 29], [26, 30]] },
       // 汎用町人 6種（承認済み・docs/common_npc_sprites_v1.md）。広場・建物の まわりの 草地。通路・門・出入口・看板／井戸の 前は あける。
       { id: 'ctMerchant', x: 24, y: 15, dir: 'left', spr: 'townsman_merchant', talk: 'ctMerchant' },
       { id: 'ctMale', x: 27, y: 7, dir: 'right', spr: 'townsman_male', talk: 'ctMale' },
@@ -236,8 +236,8 @@ Object.assign(DATA.tiles, {
   pair('elm', 'elm_armor', 'エルムの ぼうぐや', 'town', { npcs: [{ id: 'ashop', x: 3, y: 2, spr: 'merchant', talk: 'elmArmor' }] });
   pair('elm', 'elm_smith', 'ガルドの かじや', 'town', { npcs: [{ id: 'gard', x: 4, y: 2, spr: 'gard', talk: 'gard' }] });
   pair('elm', 'elm_item', 'エルムの どうぐや', 'town', { npcs: [{ id: 'ishop', x: 3, y: 2, spr: 'merchant', talk: 'elmItem' }] });
-  pair('elm', 'elm_house', 'みんか', 'town', { npcs: [{ id: 'eh1', x: 3, y: 2, spr: 'oldman', talk: 'elmHouse1' }] });
-  pair('elm', 'elm_house2', 'みんか', 'town', { npcs: [{ id: 'eh2', x: 4, y: 3, spr: 'woman', move: true, talk: 'elmHouse2' }] });
+  pair('elm', 'elm_house', 'みんか', 'town', { npcs: [{ id: 'eh1', x: 3, y: 2, spr: 'townsman_male', talk: 'elmHouse1' }] });
+  pair('elm', 'elm_house2', 'みんか', 'town', { npcs: [{ id: 'eh2', x: 4, y: 3, spr: 'townsman_female', move: true, talk: 'elmHouse2' }] });
 
   DATA.maps.wcave1 = { name: 'わすれのどうくつ B1', bgm: 'cave', fill: '#', cave: true, rows: R.cave1, encounter: () => 'caveB1',
     warps: [{ x: 14, y: 27, to: 'elm', tx: 1, ty: 16, dir: 'right' }, { x: 3, y: 1, to: 'wcave2', tx: 28, ty: 29, dir: 'up' }],
@@ -328,7 +328,7 @@ Object.assign(DATA.talks, {
   async cvMale(G) { await G.say(['「いどの みずは つめたくて', 'うまいぞ。はたらいた あとは', 'とくに たまらんな」']); },
   async cvFemale(G) { await G.say(['「リーフ村は しずかで', 'いい ところでしょう？', 'ゆっくり していってね」']); },
   async cvOldMale(G) { await G.say(['「モーランどのは むかしから', 'この 村の たよれる', 'そんちょうじゃ」']); },
-  async cvOldFemale(G) { await G.say(['「おなかが すいたら', 'いつでも おいで。', 'ばあちゃんの スープを あげるよ」']); },
+  async cvOldFemale(G) { await G.say(['「あたたかい スープは', 'からだも こころも', 'げんきに してくれるよ」']); },
   async cvBoy(G) { await G.say(['「ぼく、もりの いりぐちまで', 'いった ことが あるんだ！', 'ナイショだよ？」']); },
   async cvGirl(G) { await G.say(['「おはなを あつめて', 'かんむりを つくるの！', 'ほら、きれいでしょ？」']); },
   async leafShop(G) { await G.shop('leaf'); },
@@ -347,8 +347,8 @@ Object.assign(DATA.talks, {
   // 汎用町人（エルム）: 世界観に そった 短い 立ち話
   async ctMerchant(G) { await G.say(['「エルムは ひとも ものも', 'あつまる まちさ。', 'ゆっくり みていきな」']); },
   async ctMale(G) { await G.say(['「ギルドの ぼうけんしゃは', 'たのもしいよな。', 'おれも わかければなあ……」']); },
-  async ctFemale(G) { await G.say(['「ギルドの まえは', 'いつも にぎやかね。', 'きょうも ぼうけんしゃが いっぱい」']); },
-  async ctHousewife(G) { await G.say(['「さいきん もりの ほうが', 'ぶっそうなんですって。', 'うちの こが しんぱいだわ」']); },
+  async ctFemale(G) { await G.say(['「ギルドが あるから', 'いろんな ところから', 'ひとが あつまるのよ」']); },
+  async ctHousewife(G) { await G.say(['「もりには おそろしい', 'まものが いるそうよ。', 'こどもだけでは いかせられないわ」']); },
   async ctBoy(G) { await G.say(['「おれ、おおきく なったら', 'ギルドで いちばん', 'つよい ぼうけんしゃに なる！」']); },
   async ctGirl(G) { await G.say(['「やどやの ごはんは', 'あったかくて おいしいんだよ！」']); },
   async elmInn(G) {
