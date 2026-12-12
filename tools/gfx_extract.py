@@ -469,11 +469,31 @@ def apply_body_scale(d):
         d['charSteps'][who] = {dd: list(fr['charSteps'][dd]) for dd in DNB_DIRS}
     return bs
 
+# ---------------------------------------------------------------- 汎用村人・町人 12種（共通素材・Crosswalk #wctzw8 / 仕様 #sc2drg）
+# assets/characters/npc/common_npc_rows.json（tools/common_npc_extract.py が 承認原画 #xs7wvm・#mgxsqd から 生成）を chars/charSteps に 取りこむ。
+#   ゲームでは SPR.npcd_<素材ID>（4方向×2コマ）/ SPR.npc_<素材ID> に なる。NPC 個体（名前・会話・座標・向き）は 各章の 定義で spr: '<素材ID>' と 指定する。
+#   2026-12 時点では どの マップにも 配置しない（既存の 固有NPCの 置換も しない）。
+COMMON_NPC_ROWS = 'characters/npc/common_npc_rows.json'
+COMMON_NPC_NAMES = {'villager_male': '村人 男', 'villager_female': '村人 女', 'villager_old_male': '村人 老人', 'villager_old_female': '村人 老女',
+                    'villager_boy': '村人 男子', 'villager_girl': '村人 女子', 'townsman_male': '町人 男', 'townsman_female': '町人 女',
+                    'townsman_merchant': '町人 商人', 'townsman_housewife': '町人 主婦', 'townsman_boy': '町人 男子', 'townsman_girl': '町人 女子'}
+
+def apply_common_npc(d):
+    with open(A(COMMON_NPC_ROWS), encoding='utf-8') as f: cn = json.load(f)
+    assert list(cn) == list(COMMON_NPC_NAMES)
+    d.setdefault('charSteps', {})
+    for pid, fr in cn.items():
+        assert pid not in d['chars']
+        d['chars'][pid] = {dd: list(fr['chars'][dd]) for dd in DNB_DIRS}
+        d['charSteps'][pid] = {dd: list(fr['charSteps'][dd]) for dd in DNB_DIRS}
+    d['commonNpc'] = dict(COMMON_NPC_NAMES)   # 素材ID → 名称（共通素材の 一覧。ローダーは 使わない・参照用）
+    return cn
+
 def write_js(d):
     path = os.path.join(ROOT, 'js', 'gfx_approved.js')
     with open(path, 'w', encoding='utf-8') as f:
         f.write('// ===== 承認済みグラフィック（tools/gfx_extract.py で 自動生成・手で 直さない） =====\n')
-        f.write('// 出典: Crosswalk lucissaga  #ej56fn キャラ8人 / #ygz3x4 マップ用タイルセット v1.0 / #oz8fmh 第1章 新規魔物5種 / デク・ノウ・ボウ（ユーザー提供 原画 2枚）\n')
+        f.write('// 出典: Crosswalk lucissaga  #ej56fn キャラ8人 / #ygz3x4 マップ用タイルセット v1.0 / #oz8fmh 第1章 新規魔物5種 / デク・ノウ・ボウ（ユーザー提供 原画 2枚）/ #xs7wvm・#mgxsqd 汎用村人・町人 12種\n')
         f.write("// '0'〜'3' = PAL（0 明るい → 3 暗い）、'.' = 透明。buildApprovedGfx()（sprites.js）が 起動時に SPR へ 変換する。\n")
         f.write("'use strict';\nconst GFX_APPROVED = ")
         f.write(json.dumps(d, ensure_ascii=False, separators=(',', ':')).replace('],"', '],\n"'))
@@ -485,6 +505,7 @@ if __name__ == '__main__':
     d['chars']['hobmap'] = {'down': rows(extract_hobmap())}
     add_dnb(d)
     apply_body_scale(d)
+    apply_common_npc(d)
     p = write_js(d)
     print({k: len(v) for k, v in d.items()}, p, os.path.getsize(p), 'bytes')
     print({n: (len(r), len(r[0])) for n, r in d['mons'].items()})
