@@ -95,7 +95,7 @@ def build():
                 cs = cells[(r, COLS.index((d, 'stand')))]; cw = cells[(r, COLS.index((d, 'walk')))]
                 gs, s = fit(cs, th); gw = render(cw, s)
                 fr[(d, 'stand')] = gs; fr[(d, 'walk')] = gw
-                inf['dirs'][d] = dict(scale=round(s, 5), src_stand=cs['abs'], src_walk=cw['abs'],
+                inf['dirs'][d] = dict(scale=round(s, 5), scale_exact=s, src_stand=cs['abs'], src_walk=cw['abs'],
                                       src_stand_wh=(cs['abs'][2] - cs['abs'][0], cs['abs'][3] - cs['abs'][1]),
                                       src_walk_wh=(cw['abs'][2] - cw['abs'][0], cw['abs'][3] - cw['abs'][1]),
                                       stand=(gs.shape[1], gs.shape[0]), walk=(gw.shape[1], gw.shape[0]), holes=(cs['holes'], cw['holes']))
