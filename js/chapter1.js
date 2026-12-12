@@ -165,6 +165,14 @@ Object.assign(DATA.tiles, {
       { id: 'lwoman', x: 15, y: 7, spr: 'woman', move: true, talk: 'leafWoman' },
       { id: 'lboy', x: 7, y: 19, spr: 'boy', move: true, talk: 'leafBoy' },
       { id: 'loldman', x: 19, y: 11, spr: 'oldman', talk: 'leafOldman' },
+      // 汎用村人 6種（承認済み・docs/common_npc_sprites_v1.md）。防衛（step10）は モーランが 村の者を 家の中へ 避難させるので 出さない。
+      // 立ち位置は 道・出入口・井戸の 前（話しかけ マス）を ふさがない 場所。move は ひろい 草地の ±2 マスだけ。
+      { id: 'cvMale', x: 13, y: 11, dir: 'right', spr: 'villager_male', talk: 'cvMale', show: S => S.story.step !== 10 },
+      { id: 'cvFemale', x: 19, y: 5, dir: 'left', spr: 'villager_female', talk: 'cvFemale', show: S => S.story.step !== 10 },
+      { id: 'cvOldMale', x: 2, y: 8, dir: 'right', spr: 'villager_old_male', talk: 'cvOldMale', show: S => S.story.step !== 10 },
+      { id: 'cvOldFemale', x: 8, y: 15, dir: 'down', spr: 'villager_old_female', talk: 'cvOldFemale', show: S => S.story.step !== 10 },
+      { id: 'cvBoy', x: 3, y: 20, spr: 'villager_boy', move: true, talk: 'cvBoy', show: S => S.story.step !== 10 },
+      { id: 'cvGirl', x: 20, y: 19, spr: 'villager_girl', move: true, talk: 'cvGirl', show: S => S.story.step !== 10 },
     ],
     signs: [{ x: 10, y: 21, text: ['「リーフ村」', 'みなみ：リーフの森', '（もりを ぬけると 商業都市エルム）'] }] };
   pair('leaf', 'leaf_home', 'かりずまい', 'town', { restBed: true, npcs: [], signs: [] });
@@ -201,6 +209,13 @@ Object.assign(DATA.tiles, {
       { id: 'eman', x: 23, y: 18, spr: 'man', move: true, talk: 'elmMan' },
       { id: 'ewoman', x: 15, y: 9, spr: 'woman', move: true, talk: 'elmWoman' },
       { id: 'eboy', x: 25, y: 29, spr: 'boy', move: true, talk: 'elmBoy' },
+      // 汎用町人 6種（承認済み・docs/common_npc_sprites_v1.md）。広場・建物の まわりの 草地。通路・門・出入口・看板／井戸の 前は あける。
+      { id: 'ctMerchant', x: 24, y: 15, dir: 'left', spr: 'townsman_merchant', talk: 'ctMerchant' },
+      { id: 'ctMale', x: 27, y: 7, dir: 'right', spr: 'townsman_male', talk: 'ctMale' },
+      { id: 'ctFemale', x: 12, y: 8, dir: 'down', spr: 'townsman_female', talk: 'ctFemale' },
+      { id: 'ctHousewife', x: 17, y: 27, dir: 'left', spr: 'townsman_housewife', talk: 'ctHousewife' },
+      { id: 'ctBoy', x: 27, y: 21, spr: 'townsman_boy', move: true, talk: 'ctBoy' },
+      { id: 'ctGirl', x: 12, y: 21, spr: 'townsman_girl', move: true, talk: 'ctGirl' },
     ],
     signs: [{ x: 22, y: 13, text: ['「商業都市エルム」', 'ほくせい：ぼうけんしゃギルド', 'ほくとう：やどや  にし：ぶきや', 'ひがし：ぼうぐや  なんせい：かじや', 'なんとう：どうぐや'] }] };
   pair('elm', 'elm_guild', 'ぼうけんしゃギルド', 'shrine', { npcs: [
@@ -309,6 +324,13 @@ Object.assign(DATA.talks, {
     await G.say(['「この せかいは めがみ ルーチェさまが', 'みまもって おられるそうじゃ」']);
   },
   async leafMan(G) { await G.say(['「エルムは にぎやかな まちだ。', 'ぶきやも ぼうぐやも あるぞ」']); },
+  // 汎用村人（リーフ村）: 世界観に そった 短い 立ち話
+  async cvMale(G) { await G.say(['「いどの みずは つめたくて', 'うまいぞ。はたらいた あとは', 'とくに たまらんな」']); },
+  async cvFemale(G) { await G.say(['「リーフ村は しずかで', 'いい ところでしょう？', 'ゆっくり していってね」']); },
+  async cvOldMale(G) { await G.say(['「モーランどのは むかしから', 'この 村の たよれる', 'そんちょうじゃ」']); },
+  async cvOldFemale(G) { await G.say(['「おなかが すいたら', 'いつでも おいで。', 'ばあちゃんの スープを あげるよ」']); },
+  async cvBoy(G) { await G.say(['「ぼく、もりの いりぐちまで', 'いった ことが あるんだ！', 'ナイショだよ？」']); },
+  async cvGirl(G) { await G.say(['「おはなを あつめて', 'かんむりを つくるの！', 'ほら、きれいでしょ？」']); },
   async leafShop(G) { await G.shop('leaf'); },
   async zenoDefense(G) { await DATA.events.c1_defense(G); },
 
@@ -322,6 +344,13 @@ Object.assign(DATA.talks, {
   async elmBoy(G) { await G.say(['「やどやで やすむと', 'HPも MPも かいふくするよ！」']); },
   async elmHouse1(G) { await G.say(['「グラン街道の むこうに', 'おうとが あるそうじゃ」']); },
   async elmHouse2(G) { await G.say(['「さいきん まものが ふえて', 'こわいわねえ……」']); },
+  // 汎用町人（エルム）: 世界観に そった 短い 立ち話
+  async ctMerchant(G) { await G.say(['「エルムは ひとも ものも', 'あつまる まちさ。', 'ゆっくり みていきな」']); },
+  async ctMale(G) { await G.say(['「ギルドの ぼうけんしゃは', 'たのもしいよな。', 'おれも わかければなあ……」']); },
+  async ctFemale(G) { await G.say(['「ギルドの まえは', 'いつも にぎやかね。', 'きょうも ぼうけんしゃが いっぱい」']); },
+  async ctHousewife(G) { await G.say(['「さいきん もりの ほうが', 'ぶっそうなんですって。', 'うちの こが しんぱいだわ」']); },
+  async ctBoy(G) { await G.say(['「おれ、おおきく なったら', 'ギルドで いちばん', 'つよい ぼうけんしゃに なる！」']); },
+  async ctGirl(G) { await G.say(['「やどやの ごはんは', 'あったかくて おいしいんだよ！」']); },
   async elmInn(G) {
     const price = DATA.ch1.innPrice;
     await G.say(['「エルムの やどやへ ようこそ。', `ひとばん ${price}ゴールドです。`, 'おとまりに なりますか？」'], { keep: true });
