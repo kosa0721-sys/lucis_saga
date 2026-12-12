@@ -750,6 +750,34 @@ const Shop = {
     }
     return rows;
   },
+  // うる こすうを えらぶ: 上下 ±1（はしで まわる）・左右 ±10（1〜所持数で とめる）。A=けってい→こすう / B=やめる→0
+  pickQty(max, unit) {
+    return new Promise(res => {
+      let n = 1;
+      const w = { qty: true, get n() { return n; }, x: 16, y: 36, w: 128, h: 56,
+        update(b) {
+          if (!b) return;
+          const o = n;
+          if (b === 'up') n = n >= max ? 1 : n + 1;
+          else if (b === 'down') n = n <= 1 ? max : n - 1;
+          else if (b === 'right') n = Math.min(max, n + 10);
+          else if (b === 'left') n = Math.max(1, n - 10);
+          else if (b === 'A') { Audio8.sfx('ok'); UI.remove(w); res(n); return; }
+          else if (b === 'B') { Audio8.sfx('cancel'); UI.remove(w); res(0); return; }
+          else return;
+          if (n !== o) Audio8.sfx('cursor');
+        },
+        draw() {
+          drawWin(this.x, this.y, this.w, this.h);
+          drawText('いくつ うる？', this.x + 10, this.y + 8);
+          const q = '×' + n, g = (unit * n) + 'G';
+          drawText(q, this.x + 16, this.y + 24);
+          drawText(g, this.x + this.w - 10 - textW(g), this.y + 24);
+          drawText('上下±1 左右±10', this.x + 10, this.y + 40, 2);
+        } };
+      UI.push(w);
+    });
+  },
   async sell() {
     let sel = 0;
     for (;;) {
@@ -758,10 +786,14 @@ const Shop = {
       sel = Math.max(0, Math.min(sel, list.length - 1));
       const i = await menu({ items: list.map(o => ({ label: `${DATA.items[o.id].name} x${o.n}`, right: Math.floor(DATA.items[o.id].price / 2) + 'G' })), x: 0, y: 20, w: W, maxRows: 6, sel });
       if (i < 0) return; sel = i;
-      const id = list[i].id, it = DATA.items[id], pr = Math.floor(it.price / 2);
-      await say([`${it.name}なら`, `${pr}ゴールドで かいとろう。`, 'いいかい？'], { keep: true });
+      const id = list[i].id, it = DATA.items[id], pr = Math.floor(it.price / 2), own = list[i].n;
+      let q = 1;
+      if (own > 1) { q = await this.pickQty(own, pr); if (q <= 0) continue; } // 2こ以上 もっている ときだけ こすうを えらぶ（Bで もどる）
+      const total = pr * q;
+      await say([q > 1 ? `${it.name}を ${q}こなら` : `${it.name}なら`, `${total}ゴールドで かいとろう。`, 'いいかい？'], { keep: true });
       if (await choose(['はい', 'いいえ']) !== 0) continue;
-      Bag.remove(id); G.addGold(pr); Audio8.sfx('item'); await say(['まいど！']);
+      if (it.kind === 'use') Bag.remove(id, q); else for (let k = 0; k < q; k++) Bag.remove(id); // そうび品は 1つずつ べつの行なので 1こずつ けす
+      G.addGold(total); Audio8.sfx('item'); await say(['まいど！']);
     }
   },
 };
