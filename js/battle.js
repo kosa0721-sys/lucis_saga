@@ -96,7 +96,18 @@ const Battle = {
     d = await this.hurtPlayer(d); await this.log(`{name}は ${d}ポイントの ダメージを うけた！`);
     if (this.B.endured) { this.B.endured = false; await this.log('{name}は ふしのしゅうねんで ふみとどまった！'); }
   },
+  // 捕食者強化 v1.0 第4節: 1行動ぶんの 実ダメージ（敵HPの 実際の 減少量・オーバーキル除外）から 1回だけ HP吸収。
+  // 複数ヒットは 合計して 1回・どく（持続）と 吸収由来の 追加効果は 対象外。きゅうけつ（15%）と あわせて 共通上限15%。イベント戦（人間）では 発動しない
   async playerAct(cmd) {
+    const B = this.B, S = Game.S, hp0 = B.hp;
+    await this.playerAct0(cmd);
+    const dealt = hp0 - B.hp;
+    if (dealt > 0 && !B.event && !B.m.human && Cheat.is('predator')) {
+      const sk = cmd.type === 'skill' && DATA.predSkills[cmd.id], rate = Cheat.hpDrainRate(sk && sk.type === 'drain' ? DATA.cheatCaps.drainRate : 0);
+      const v = Math.floor(dealt * rate), b = S.hp; if (v > 0 && S.hp > 0) { S.hp = Math.min(P.maxhp(), S.hp + v); if (S.hp > b) { S.cheat.counters.predHp += S.hp - b; await this.log(`せいめいを ${S.hp - b} すいとった！`, 8); } }
+    }
+  },
+  async playerAct0(cmd) {
     const B = this.B, S = Game.S;
     if (cmd.type === 'attack') {
       await this.log(`{name}の こうげき！`, 6);
@@ -132,7 +143,8 @@ const Battle = {
     const B = this.B, S = Game.S, k = DATA.predSkills[id], caps = DATA.cheatCaps;
     S.mp -= k.mp; Audio8.sfx('magic');
     await this.log(`{name}の ${k.name}！`, 10);
-    const phys = mul => { const d = this.dmgPhys(this.patk(), B.m.def * (B.guard ? 2 : 1)); return d > 0 ? Math.max(1, Math.floor(d * mul)) : 0; };
+    const mm = Cheat.masteryMul(id); // 捕食熟練度の 威力倍率（攻撃技の 基礎威力 mul に 1回だけ）
+    const phys = mul => { const d = this.dmgPhys(this.patk(), B.m.def * (B.guard ? 2 : 1)); return d > 0 ? Math.max(1, Math.floor(d * mul * mm)) : 0; };
     const hit = async d => { if (d <= 0) { await this.log(`ミス！ ${B.m.name}に ダメージを あたえられない！`); return 0; } const real = Math.min(d, B.hp); await this.hitEnemy(d); await this.log(`${B.m.name}に ${d}ポイントの ダメージ！`); return real; };
     if (k.type === 'heal') {
       const v = Math.floor(P.maxhp() * k.rate + P.mag() * k.magMul), b = S.hp; S.hp = Math.min(P.maxhp(), S.hp + v); Audio8.sfx('heal');
@@ -147,7 +159,7 @@ const Battle = {
       await hit(phys(k.mul));
       if (B.hp > 0) { if (B.epoison) await this.log(`${B.m.name}は すでに どくに おかされている。`); else { B.epoison = true; Audio8.sfx('poison'); await this.log(`${B.m.name}は どくに おかされた！`); } }
     } else if (k.type === 'crit') {
-      if (rnd() < Math.min(caps.critMax, k.crit)) { Audio8.sfx('crit'); await this.log('かいしんの いちげき！', 6); await hit(this.dmgCrit(this.patk(), k.mul)); }
+      if (rnd() < Math.min(caps.critMax, k.crit)) { Audio8.sfx('crit'); await this.log('かいしんの いちげき！', 6); await hit(this.dmgCrit(this.patk(), k.mul * mm)); }
       else await hit(phys(k.mul));
     } else if (k.type === 'endure') {
       B.endure = true; await this.log('{name}は しゅうねんを まとった！（1かいだけ たえる）');
@@ -261,10 +273,21 @@ const Battle = {
     }
     // 神匠: まものの そざい
     for (const k of Cheat.dropMats(B.id)) await this.log(`${DATA.materials[k].name}を てにいれた！`, 10);
-    // 捕食者: わざを とりこむ
-    let sk = Cheat.tryLearn(B.id);
-    if (sk && sk.passive) { Audio8.sfx('magic'); await this.log(`${m.name}の ちからを とりこんだ！`, 10); await this.log(`パッシブ「${DATA.predPassives[sk.passive].name}」を えた！`, 20); await this.log('（せんとうEXP×1.5・かさならない）', 16); sk = null; }
-    if (sk) { Audio8.sfx('magic'); await this.log(`${m.name}の ちからを とりこんだ！`, 10); await this.log(`${DATA.predSkills[sk].name}を おぼえた！`, 20); if (Game.S.cheat.equippedSkills.includes(sk)) await this.log('（じゅもんで ◆わざとして つかえる）', 16); else await this.log('（わくが いっぱい：おんけいで いれかえ）', 16); }
+    // 捕食者（強化 v1.0）: 1撃破 1判定。成功で 熟練度＋永久吸収＋（未習得なら）わざ／パッシブ
+    const pr = Cheat.predate(B.id);
+    if (pr && pr.ok) {
+      Audio8.sfx('magic'); await this.log(`${m.name}を ほしょくした！`, 10);
+      if (pr.first) await this.log('（はじめての ほしょく：かくてい）', 10);
+      const SJ = { hp: 'さいだいHP', mp: 'さいだいMP', str: 'ちから', vit: 'みのまもり', agi: 'すばやさ', mag: 'まりょく', luk: 'こううん' };
+      if (pr.absorbed) await this.log(Object.entries(pr.absorbed).map(([k, v]) => `${SJ[k]}+${v}`).join('・') + ' えいきゅうに きゅうしゅう！', 12);
+      if (pr.capNow) await this.log(`（${m.name}の きゅうしゅうは じょうげん）`, 10);
+      if (pr.tierUp) { const sk2 = Cheat.skillFor(pr.b), atk = sk2 && DATA.predAtkTypes.includes(DATA.predSkills[sk2].type); await this.log(`じゅくれんど ${pr.tier}に あがった！` + (atk ? `（${DATA.predSkills[sk2].name} ${Math.round(Cheat.masteryPower(pr.tier) * 100)}%）` : ''), 12); }
+      if (pr.passive) { await this.log(`パッシブ「${DATA.predPassives[pr.passive].name}」を えた！`, 20); await this.log('（せんとうEXP×1.5・かさならない）', 16); }
+      const sk = pr.skill;
+      if (sk) { await this.log(`${DATA.predSkills[sk].name}を おぼえた！`, 20); if (Game.S.cheat.equippedSkills.includes(sk)) await this.log('（じゅもんで ◆わざとして つかえる）', 16); else await this.log('（わくが いっぱい：おんけいで いれかえ）', 16); }
+    }
+    // 第4節: 勝利時 MP回復（段階20 以降・正規の 魔物戦のみ・1回・最大MPまで）
+    { const r = Cheat.mpWinRate(); if (r > 0 && !m.human) { const v = Math.floor(P.maxmp() * r), b = S.mp; S.mp = Math.min(P.maxmp(), S.mp + v); if (S.mp > b) { S.cheat.counters.predMp += S.mp - b; await this.log(`まりょくを ${S.mp - b} とりこんだ！`, 10); } } }
     await this.levelUp();
     await this.waitA();
     return 'win';

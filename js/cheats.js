@@ -20,12 +20,16 @@ DATA.cheats = {
     } },
   predator: { id: 'predator', name: '捕食者', kana: 'ほしょくしゃ', alias: 'プレデター',
     lines: ['まものの わざを おぼえる', 'わざと たいせいで たたかう'],
+    // 捕食者強化設計 v1.0（#xhxznh）: rate=捕食成功率 / hpDrain=与えた ダメージの HP吸収率 / mpWin=勝利時 MP回復（最大MP比）/ slots=アクティブ枠 / pslots=パッシブ枠（未使用・データのみ）
+    // 段階20 以降は 第1章では ふういん（値は データとして 先行定義・進化は できない）
     stages: {
-      1:  { eff: { rate: 0.25, slots: 3, pity: 5 }, desc: 'ほしょく25%・わざ3わく' },
-      10: { need: { lv: 10, skills: 5 }, eff: { rate: 0.40, slots: 4 }, desc: 'ほしょく40%・わざ4わく' },
-      20: { need: { lv: 20 }, sealed: true, desc: '（ふういん）' }, 30: { need: { lv: 30 }, sealed: true, desc: '（ふういん）' },
-      40: { need: { lv: 40 }, sealed: true, desc: '（ふういん）' }, 50: { need: { lv: 50 }, sealed: true, desc: '（ふういん）' },
-      60: { need: { lv: 60 }, sealed: true, desc: '（ふういん）' },
+      1:  { name: '捕食',       eff: { rate: 0.50, slots: 3, pity: 5, hpDrain: 0.03, mpWin: 0 }, desc: 'ほしょく50%・HPきゅうしゅう3%' },
+      10: { name: '強欲なる捕食', need: { lv: 10, skills: 5 }, eff: { rate: 0.70, slots: 4, hpDrain: 0.05 }, desc: 'ほしょく70%・HP5%・わざ4わく' },
+      20: { name: '適応進化',   need: { lv: 20 }, sealed: true, eff: { rate: 0.85, hpDrain: 0.07, mpWin: 0.02, pslots: 3 }, desc: '（ふういん）' },
+      30: { name: '魔眼解析',   need: { lv: 30 }, sealed: true, eff: { rate: 1.00, hpDrain: 0.10, mpWin: 0.03 }, desc: '（ふういん）' },
+      40: { name: '能力融合',   need: { lv: 40 }, sealed: true, eff: { hpDrain: 0.12, mpWin: 0.04 }, desc: '（ふういん）' },
+      50: { name: '暴食',       need: { lv: 50 }, sealed: true, eff: { hpDrain: 0.15, mpWin: 0.05, slots: 6, pslots: 5 }, desc: '（ふういん）' },
+      60: { name: '神喰',       need: { lv: 60 }, sealed: true, eff: { hpDrain: 0.15, mpWin: 0.07 }, desc: '（ふういん）' },
     } },
   godsmith: { id: 'godsmith', name: '神匠', kana: 'しんしょう', alias: 'ゴッドスミス',
     lines: ['そうびを +10まで きょうか', 'さいきょうの ぶぐで たたかう'],
@@ -66,6 +70,23 @@ DATA.predSkills = {
 DATA.predPassives = {
   growthBoost: { name: '成長促進', from: 'mirage', expMul: 1.5, desc: 'せんとうの けいけんち×1.5（かさならない）' },
 };
+// ---------- 捕食者強化 v1.0: 永久ステータス吸収（#xhxznh 第1節）----------
+// 1成功あたりの 加算（add）と 永久吸収の 上限回数（cap）。強化個体は base の 種別と 枠・倍率を 共有。人間（イベント戦）は 対象外
+// 有効ボーナス = min(蓄積値, 装備・バフ・捕食補正前の 基礎値)。蓄積は セーブに のこし、成長で 有効上限が ひろがる
+DATA.predAbsorb = {
+  slime:  { add: { hp: 2 },  cap: 20 }, rat:    { add: { agi: 1 }, cap: 10 }, bat:    { add: { agi: 1 }, cap: 10 },
+  shroom: { add: { mp: 1 },  cap: 10 }, goblin: { add: { str: 1 }, cap: 10 }, boar:   { add: { hp: 5 },  cap: 10 },
+  wolf:   { add: { agi: 2 }, cap: 10 }, mirage: { add: { luk: 3 }, cap: 5 },  hob:    { add: { str: 3 }, cap: 5 },
+  skel:   { add: { vit: 2 }, cap: 10 }, mage:   { add: { mag: 2 }, cap: 10 }, leader: { add: { str: 5, vit: 3 }, cap: 1 },
+};
+DATA.predStats = ['hp', 'mp', 'str', 'vit', 'agi', 'mag', 'luk'];
+// 第6節（データ構造のみ）: 種別の 基準Lv → 基本吸収量の 倍率（第1章の まものは すべて ×1）。残り123種の 値は 各章で 設計
+DATA.predLvMul = [[1, 1], [20, 2], [50, 5], [100, 10], [200, 20], [400, 40], [600, 60], [800, 100]];
+// 第2節: 捕食熟練度（種別ごとの 捕食成功回数）。閾値と 威力倍率。攻撃技の 基礎威力(mul)に 1回だけ かける
+// （確率・固定ダメージ・耐性・回復・HP/MP吸収率・経験値・即死には かけない）。段階名 evo は 未設計のため 空（もとの 技名を つかう）
+DATA.predMastery = { need: [1, 3, 5, 10, 20, 50], power: [1, 1.2, 1.5, 1.8, 2.0, 2.5], evo: {} };
+DATA.predAtkTypes = ['multi', 'drain', 'poison', 'crit', 'charge']; // 熟練倍率の 対象（mul を もつ 物理攻撃技）
+
 // ---------- 神匠の そざい ----------
 DATA.materials = {
   ore:    { name: 'てっこうせき' },
@@ -141,25 +162,55 @@ const Cheat = {
   baseOf(monId) { const m = DATA.monsters[monId]; return (m && m.base) || monId; }, // 強化個体 → もとの まもの
   skillFor(monId) { const b = this.baseOf(monId); return Object.keys(DATA.predSkills).find(k => DATA.predSkills[k].from === b); },
   passiveFor(monId) { const b = this.baseOf(monId); return Object.keys(DATA.predPassives).find(k => DATA.predPassives[k].from === b); },
-  tryLearn(monId) { // 戦闘勝利時。おぼえたら スキルID
-    if (!this.is('predator')) return null;
-    const c = this.st(), pa = this.passiveFor(monId);
-    if (pa) { // パッシブ（成長促進）: 習得率は アクティブと 同じ・天井あり
-      if (c.learnedPassives.includes(pa)) return null;
-      const a = c.counters.captureAttempts; a[monId] = (a[monId] || 0) + 1;
-      if (!(a[monId] >= (this.eff('pity') || 5) || rnd() < (this.eff('rate') || 0))) return null;
-      c.learnedPassives.push(pa); return { passive: pa };
-    }
-    const sk = this.skillFor(monId); if (!sk || c.learnedSkills.includes(sk)) return null;
-    const a = c.counters.captureAttempts; a[monId] = (a[monId] || 0) + 1;
-    const first = monId === 'slime' && !c.unlockFlags.firstSlime; // 最初の スライムは 確定
-    const ok = first || a[monId] >= (this.eff('pity') || 5) || rnd() < (this.eff('rate') || 0);
-    if (monId === 'slime') c.unlockFlags.firstSlime = true;
-    if (!ok) return null;
-    c.learnedSkills.push(sk);
-    if (c.equippedSkills.length < this.slots()) c.equippedSkills.push(sk);
-    return sk;
+  // ---- 捕食者強化 v1.0
+  predDef(b) { return DATA.predAbsorb[b]; },
+  predCountOf(b, s = Game.S) { const p = s && s.cheat && s.cheat.predCount; return (p && p[b]) || 0; },
+  predLvMul(b) { const m = DATA.monsters[b], lv = (m && m.lv) || 1; let r = 1; for (const [l, k] of DATA.predLvMul) if (lv >= l) r = k; return r; },
+  // 蓄積値（上限回数までの 成功ぶん）。s を わたせば セーブの 移行中でも つかえる
+  predBonus(s = Game.S) {
+    const out = {}; for (const k of DATA.predStats) out[k] = 0;
+    const c = s && s.cheat; if (!c || c.id !== 'predator' || !c.predCount) return out;
+    for (const b in c.predCount) { const d = DATA.predAbsorb[b]; if (!d) continue; const n = Math.min(c.predCount[b] || 0, d.cap), mul = this.predLvMul(b); for (const k in d.add) out[k] += d.add[k] * mul * n; }
+    return out;
   },
+  // 有効ボーナス = min(蓄積, 補正前の 基礎値 raw)
+  predEff(k, raw, s = Game.S) { const c = s && s.cheat; if (!c || c.id !== 'predator') return 0; return Math.max(0, Math.min(this.predBonus(s)[k] || 0, raw)); },
+  predEffAll() { const out = {}; for (const k of DATA.predStats) out[k] = this.predEff(k, P.statRaw(k)); return out; },
+  tierOf(n) { let t = 0; DATA.predMastery.need.forEach((x, i) => { if (n >= x) t = i + 1; }); return t; },
+  masteryPower(t) { return t > 0 ? DATA.predMastery.power[t - 1] : 1; },
+  // 技の 熟練倍率（攻撃技のみ）。同じ技を 複数種から 得る ときは いちばん 高い 種別の 倍率を 1回だけ（かけあわせない）
+  masteryMul(sk) {
+    const k = DATA.predSkills[sk]; if (!k || !this.is('predator') || !DATA.predAtkTypes.includes(k.type)) return 1;
+    const srcs = Object.keys(DATA.predAbsorb).concat(Object.keys(DATA.monsters)).filter((b, i, a) => a.indexOf(b) === i && this.skillFor(b) === sk && this.baseOf(b) === b);
+    return Math.max(1, ...srcs.map(b => this.masteryPower(this.tierOf(this.predCountOf(b)))));
+  },
+  isNormalMon(id) { const m = DATA.monsters[id], b = DATA.monsters[this.baseOf(id)]; return !!m && !m.boss && !m.rare && !m.human && !m.event && !(b && (b.boss || b.rare)); },
+  // 戦闘勝利時の 捕食判定（1撃破 1回）。成功で 熟練度＋永久吸収＋（未習得なら）技/パッシブ習得を 同じ 判定で 処理
+  predate(monId) {
+    if (!this.is('predator')) return null;
+    const m = DATA.monsters[monId]; if (!m || m.human || m.event) return null; // 人間（イベント戦）は 対象外
+    const c = this.st(), b = this.baseOf(monId), pa = this.passiveFor(monId), sk = pa ? null : this.skillFor(monId);
+    c.predCount = c.predCount || {}; c.predGuar = c.predGuar || [];
+    const learned = pa ? c.learnedPassives.includes(pa) : (!sk || c.learnedSkills.includes(sk));
+    let pity = false;
+    if (!learned) { const a = c.counters.captureAttempts; a[monId] = (a[monId] || 0) + 1; pity = a[monId] >= (this.eff('pity') || 5); } // 天井（従来の 習得制約）は 未習得の あいだだけ
+    const normal = this.isNormalMon(monId), first = normal && !c.predGuar.includes(b);
+    if (first) c.predGuar.push(b); // 初回保証は 通常魔物の 種別ごとに 1回（ボス・希少には ひろげない）
+    const firstSlime = monId === 'slime' && !c.unlockFlags.firstSlime; if (monId === 'slime') c.unlockFlags.firstSlime = true;
+    const ok = first || firstSlime || pity || rnd() < (this.eff('rate') || 0);
+    if (!ok) return { ok: false, b };
+    const before = c.predCount[b] || 0, n = before + 1; c.predCount[b] = n;
+    const d = this.predDef(b), absorbed = d && n <= d.cap ? Object.fromEntries(Object.entries(d.add).map(([k, v]) => [k, v * this.predLvMul(b)])) : null;
+    const t0 = this.tierOf(before), t1 = this.tierOf(n);
+    const r = { ok: true, b, first, n, absorbed, capped: !!d && n > d.cap, capNow: !!d && n === d.cap, tierUp: t1 > t0 && t1 > 1, tier: t1 };
+    if (pa && !learned) { c.learnedPassives.push(pa); r.passive = pa; }
+    if (sk && !learned) { c.learnedSkills.push(sk); if (c.equippedSkills.length < this.slots()) c.equippedSkills.push(sk); r.skill = sk; }
+    return r;
+  },
+  tryLearn(monId) { const r = this.predate(monId); return r && r.ok ? (r.passive ? { passive: r.passive } : (r.skill || null)) : null; }, // 旧API（互換）
+  // 第4節: 与えた ダメージ（実際の 敵HP減少量）からの HP吸収率。既存の 吸収（きゅうけつ）と あわせて 共通上限15%
+  hpDrainRate(skillRate = 0) { if (!this.is('predator')) return 0; return Math.max(0, Math.min(DATA.cheatCaps.drainRate - skillRate, this.eff('hpDrain') || 0)); },
+  mpWinRate() { return this.is('predator') ? (this.eff('mpWin') || 0) : 0; },
   setSkill(sk, replaceIdx) {
     const c = this.st(); if (!c.learnedSkills.includes(sk)) return false;
     const i = c.equippedSkills.indexOf(sk); if (i >= 0) { c.equippedSkills.splice(i, 1); return true; } // はずす
@@ -244,6 +295,10 @@ const Cheat = {
     c.equippedSkills = c.equippedSkills.filter(k => c.learnedSkills.includes(k)).filter((k, i, a) => a.indexOf(k) === i);
     c.ptLv = num(c.ptLv, 1);
     c.learnedPassives = arr(c.learnedPassives).filter(k => DATA.predPassives[k]);
+    // v5: 捕食者強化 v1.0（種別ごとの 捕食成功回数・初回保証の 使用ずみ種別）。旧セーブは 0から（過去の 撃破数は 捕食成功と みなさない）
+    c.predCount = obj(c.predCount); for (const k in c.predCount) { if (!DATA.monsters[k] || this.baseOf(k) !== k) delete c.predCount[k]; else c.predCount[k] = Math.min(9999, num(c.predCount[k], 0)); }
+    c.predGuar = arr(c.predGuar).filter((k, i, a) => typeof k === 'string' && DATA.monsters[k] && a.indexOf(k) === i);
+    c.counters.predHp = num(c.counters.predHp, 0); c.counters.predMp = num(c.counters.predMp, 0);
     // v4: 累計きょうか段階（enhSteps）と そうびごとの 最高到達（enhPeak）。旧セーブは いまの きょうか値から 復元
     c.enhPeak = obj(c.enhPeak); for (const k in c.enhPeak) { if (!DATA.items[k]) delete c.enhPeak[k]; else c.enhPeak[k] = Math.min(30, num(c.enhPeak[k], 0)); }
     for (const k in c.enh) if ((c.enhPeak[k] || 0) < c.enh[k]) c.enhPeak[k] = c.enh[k];

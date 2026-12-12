@@ -2,7 +2,7 @@
 'use strict';
 const SAVE_KEY = 'lucis-saga-save-v1';
 const LEGACY_SAVE_KEY = 'gb-rpg-save-v1'; // ドットクエスト時代のセーブ。読まない・消さない・上書きしない。
-const SAVE_VERSION = 4; // v4: 第1章（story・Lv999の 経験値表・respawn・累計きょうか段階）
+const SAVE_VERSION = 5; // v4: 第1章（story・Lv999の 経験値表・respawn・累計きょうか段階） / v5: 捕食者強化 v1.0（predCount・predGuar）
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
 const Game = {
@@ -14,8 +14,10 @@ const Game = {
 function maxLvOf(s) { return Math.min(DATA.maxLevel, DATA.normalMaxLevel); } // 全恩恵 共通 Lv999（growth_system_design v2）
 const P = {
   base() { return DATA.levels[Game.S.lv]; },
-  // 基本値 + 恩恵の 振りわけ（allocated）
-  stat(k) { const al = Game.S.cheat && Game.S.cheat.allocated; return this.base()[k] + ((al && al[k]) || 0); },
+  // 基本値 + 恩恵の 振りわけ（allocated）＝ 装備・バフ・捕食補正前の 基礎値
+  statRaw(k) { const al = Game.S.cheat && Game.S.cheat.allocated; return this.base()[k] + ((al && al[k]) || 0); },
+  // ＋ 捕食者の 永久吸収（有効値 = min(蓄積, 基礎値)・捕食者強化 v1.0）
+  stat(k) { const r = this.statRaw(k); return r + Cheat.predEff(k, r); },
   maxLv() { return maxLvOf(Game.S); },
   maxhp() { return this.stat('hp'); }, maxmp() { return this.stat('mp'); },
   acc() { const a = Game.S.eq.acc; return a ? DATA.items[a].acc : null; },
@@ -114,11 +116,13 @@ function loadSave() {
 }
 function newCheatState() {
   return { id: null, stage: 1,
-    counters: { kills: 0, distinctKills: [], captureAttempts: {}, firstKillRewards: [] },
+    counters: { kills: 0, distinctKills: [], captureAttempts: {}, firstKillRewards: [], predHp: 0, predMp: 0 },
     learnedSkills: [], learnedPassives: [], equippedSkills: [], equippedPassives: [],
     allocatedPoints: 0, allocated: { str: 0, vit: 0, agi: 0, hp: 0, mp: 0, mag: 0, luk: 0 }, unlockFlags: {},
     // 段階2: ptLv=ふりわけポイントを 付与ずみの レベル / mats=神匠の そざい / enh=そうびごとの きょうか値 / enhancedKinds=きょうかした そうびの しゅるい
-    ptLv: 1, mats: {}, enh: {}, enhancedKinds: [], enhSteps: 0, enhPeak: {} };
+    ptLv: 1, mats: {}, enh: {}, enhancedKinds: [], enhSteps: 0, enhPeak: {},
+    // v5 捕食者強化: predCount=種別ごとの 捕食成功回数（熟練度・永久吸収の 共通カウンタ）/ predGuar=初回保証を つかった 種別
+    predCount: {}, predGuar: [] };
 }
 function newStory() { return { ch: 1, step: 0, rank: null, q: {}, qBase: {}, got: {}, herbPicked: 0, herbSpots: [], oreSpots: [], slimeKills: 0, wave: 0, lastTown: 'leaf' }; }
 // セーブの形を 最新版に そろえる（古い版・こわれた値・消えたID があっても 止まらない）
@@ -135,7 +139,9 @@ function migrateSave(raw) {
   // --- v3 → v4: 第1章。経験値を Lv999 の 新しい 表に そろえる（レベルは そのまま）・旧マップに いたら リーフ村へ
   const fromV = v;
   if (v < 4) { s.story = s.story || newStory(); s.migratedFrom = fromV; v = 4; }
-  // （今後: if (v < 5) { ...; v = 5; } と ここに 足していく）
+  // --- v4 → v5: 捕食者強化 v1.0。新フィールドは 下の Cheat.normalize で 既定値（0・空）に。過去の 撃破数は 捕食成功回数と みなさない
+  const from5 = v; if (v < 5) { v = 5; }
+  // （今後: if (v < 6) { ...; v = 6; } と ここに 足していく）
   s.v = SAVE_VERSION;
   // --- 基本の数値
   s.name = def.name; s.lv = num(s.lv, 1, 1, DATA.maxLevel); s.exp = num(s.exp, 0);
@@ -170,6 +176,8 @@ function migrateSave(raw) {
   s.cheat.unlockFlags = obj(c.unlockFlags);
   for (const k in s.cheat.allocated) s.cheat.allocated[k] = num(s.cheat.allocated[k], 0);
   Cheat.normalize(s.cheat);
+  // v5 移行: すでに たおした ことの ある 通常魔物は「はじめて たおした」では ないので 初回保証を つかいずみに する（旧セーブで 一斉に 確定捕食させない）
+  if (from5 < 5) for (const id of s.cheat.counters.distinctKills) { const b = Cheat.baseOf(id); if (DATA.monsters[b] && !s.cheat.predGuar.includes(b)) s.cheat.predGuar.push(b); }
   if (s.cheat.id === 'predator') s.cheat.equippedSkills = s.cheat.equippedSkills.slice(0, Cheat.eff('slots', s) || 3);
   if (s.cheat.ptLv > s.lv) s.cheat.ptLv = s.lv;
   // --- レベル上限（ふつう 99 / 超成長 段階60 で 150）
@@ -177,7 +185,7 @@ function migrateSave(raw) {
   // 経験値は 今の レベルの 範囲に おさめる（旧 v1〜v3 の 表から 移行しても レベルが 上下しない）
   { const lo = DATA.levels[s.lv].exp, hi = s.lv < DATA.maxLevel ? DATA.levels[s.lv + 1].exp - 1 : lo; s.exp = Math.max(lo, Math.min(hi, s.exp)); }
   const L = DATA.levels[s.lv], al = s.cheat.allocated;
-  s.hp = Math.min(s.hp, L.hp + al.hp); s.mp = Math.min(s.mp, L.mp + al.mp);
+  { const rh = L.hp + al.hp, rm = L.mp + al.mp; s.hp = Math.min(s.hp, rh + Cheat.predEff('hp', rh, s)); s.mp = Math.min(s.mp, rm + Cheat.predEff('mp', rm, s)); }
   // --- 場所（消えたマップ・範囲外・かべの中 → はじまりのむら）
   const m = DATA.maps[s.map]; let x = num(s.x, -1, -1), y = num(s.y, -1, -1);
   // 新しく 置いた 家具の 上で 保存された 旧セーブ だけ: 同じ マップの いちばん 近い 安全な 床へ（ほかの 保存内容は そのまま）
@@ -765,7 +773,7 @@ const BlessMenu = {
     const S = Game.S, d = Cheat.def(), c = S.cheat;
     drawWin(0, 0, W, 84);
     if (!d) { drawText('おんけい：なし', 8, 8); return; }
-    drawText(`${d.name} Lv${c.stage}`, 8, 6); const cur = d.stages[c.stage]; drawText(cur ? cur.desc : '', 8, 16, 2);
+    const sn = Cheat.is('predator') && d.stages[c.stage] && d.stages[c.stage].name; drawText(`${d.name} Lv${c.stage}${sn ? ' ' + sn : ''}`, 8, 6); const cur = d.stages[c.stage]; drawText(cur ? cur.desc : '', 8, 16, 2);
     if (Cheat.canEvolve() && (Game.frame >> 4) % 2 === 0) drawText('しんかOK', 152 - textW('しんかOK'), 6);
     const n = Cheat.nextStage();
     if (!n) { drawText('さいごの だんかい', 8, 30); return; }
@@ -776,7 +784,7 @@ const BlessMenu = {
   items() {
     const id = Cheat.id(), it = [{ label: 'しんか', disabled: !Cheat.canEvolve(), key: 'evolve' }];
     if (id === 'growth') it.push({ label: 'ふりわけ', right: String(Game.S.cheat.allocatedPoints), disabled: !Cheat.eff('pointsPerLv'), key: 'alloc' });
-    if (id === 'predator') it.push({ label: 'わざセット', key: 'skills' });
+    if (id === 'predator') { it.push({ label: 'わざセット', key: 'skills' }); it.push({ label: 'ほしょく', key: 'pred' }); }
     if (id === 'godsmith') { it.push({ label: 'きょうか', key: 'enh' }); it.push({ label: 'ぶんかい', disabled: !Cheat.canDismantle(), key: 'dis' }); it.push({ label: 'そざい', key: 'mats' }); }
     return it;
   },
@@ -793,6 +801,7 @@ const BlessMenu = {
       if (k === 'evolve') await this.evolve();
       if (k === 'alloc') await this.alloc();
       if (k === 'skills') await this.skills();
+      if (k === 'pred') await this.predRecord();
       if (k === 'enh') await this.enhance();
       if (k === 'dis') await this.dismantle();
       if (k === 'mats') await this.mats();
@@ -837,6 +846,31 @@ const BlessMenu = {
       if (r >= 0) { Cheat.setSkill(sk, r); Audio8.sfx('ok'); }
     }
     UI.remove(dp);
+  },
+  // 捕食者強化 v1.0: ほしょく きろく（種別ごとの 成功回数・吸収 上限・熟練度）と 永久ボーナス（蓄積／有効）
+  async predRecord() {
+    const c = Game.S.cheat, ids = Object.keys(DATA.predAbsorb); let page = 0;
+    const seen = b => (c.predCount[b] || 0) > 0 || c.counters.distinctKills.some(id => Cheat.baseOf(id) === b);
+    const SJ = { hp: 'さいだいHP', mp: 'さいだいMP', str: 'ちから', vit: 'みのまもり', agi: 'すばやさ', mag: 'まりょく', luk: 'こううん' };
+    const p = panel(() => {
+      drawWin(0, 0, W, H);
+      if (page === 0) {
+        drawText('ほしょく きろく', 8, 4); drawText('1/2', 124 - textW('1/2'), 4, 2); drawText('★', 144, 4, 2);
+        ids.forEach((b, i) => {
+          const y = 16 + i * 10, n = c.predCount[b] || 0, d = DATA.predAbsorb[b], sn = seen(b);
+          drawText(sn ? DATA.monsters[b].name : '？？？', 8, y, sn ? 3 : 2);
+          const v = `${n}/${d.cap}`; drawText(v, 124 - textW(v), y, n >= d.cap ? 3 : 2);
+          const t = Cheat.tierOf(n); if (t) drawText(String(t), 152 - textW(String(t)), y);
+        });
+      } else {
+        const bo = Cheat.predBonus(), ef = Cheat.predEffAll(), pct = x => Math.round(x * 100) + '%';
+        drawText('えいきゅう ボーナス', 8, 4); drawText('2/2', 152 - textW('2/2'), 4, 2); drawText('ちくせき', 104 - textW('ちくせき'), 16, 2); drawText('ゆうこう', 152 - textW('ゆうこう'), 16, 2);
+        DATA.predStats.forEach((k, i) => { const y = 28 + i * 10; drawText(SJ[k], 8, y); const a = '+' + bo[k], e = '+' + ef[k]; drawText(a, 104 - textW(a), y, 2); drawText(e, 152 - textW(e), y, ef[k] < bo[k] ? 2 : 3); });
+        drawText(`ほしょく ${pct(Cheat.eff('rate') || 0)}  HPきゅうしゅう ${pct(Cheat.hpDrainRate())}`, 8, 102, 2);
+        drawText('ゆうこう＝きそちまで', 8, 114, 2);
+      }
+    });
+    await new Promise(r => { p.update = b => { if (b === 'right' || b === 'left' || b === 'A') { page = 1 - page; Audio8.sfx('cursor'); } else if (b === 'B') { UI.remove(p); r(); } }; });
   },
   async enhance() {
     const S = Game.S;
