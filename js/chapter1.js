@@ -176,7 +176,7 @@ Object.assign(DATA.tiles, {
     ],
     signs: [{ x: 10, y: 21, text: ['「リーフ村」', 'みなみ：リーフの森', '（もりを ぬけると 商業都市エルム）'] }] };
   pair('leaf', 'leaf_home', 'かりずまい', 'town', { restBed: true, npcs: [], signs: [] });
-  pair('leaf', 'leaf_elder', 'そんちょうの いえ', 'town', { npcs: [{ id: 'mwife', x: 5, y: 3, spr: 'woman', talk: 'moranWife' }] });
+  pair('leaf', 'leaf_elder', 'そんちょうの いえ', 'town', { npcs: [{ id: 'mwife', x: 5, y: 3, spr: 'villager_female', talk: 'moranWife' }] });
   pair('leaf', 'leaf_house', 'みんか', 'town', { npcs: [{ id: 'lman', x: 3, y: 3, spr: 'villager_male', move: true, talk: 'leafMan' }] });
   pair('leaf', 'leaf_shop', 'リーフ村の どうぐや', 'town', { npcs: [{ id: 'lshop', x: 3, y: 2, spr: 'merchant', talk: 'leafShop' }] });
 
