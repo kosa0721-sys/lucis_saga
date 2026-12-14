@@ -426,7 +426,9 @@ Object.assign(DATA.talks, {
       if (!s.q.herb && !s.q.slime) {
         await G.say(['エレナ「まずは薬草採取や', 'スライム討伐がおすすめです」']);
         await G.say(['エレナ「薬草を3つ集める依頼と、', 'スライムを3体倒す依頼が', 'あります」']);
-        s.q.herb = 1; s.q.slime = 1; s.qBase.herb = 0; s.qBase.slime = s.slimeKills; // やくそうは うけるまえに とった ぶんも かぞえる（とりつくしで つまない） G.saveAuto(); G.sfx('item');
+        s.q.herb = 1; s.q.slime = 1; s.qBase.herb = 0; s.qBase.slime = s.slimeKills; // やくそうは うけるまえに とった ぶんも かぞえる（とりつくしで つまない）
+        // v25-01: cf120cb 以来 上の 行の コメントに 巻き込まれて saveAuto と 効果音が 無効だった（依頼 受注が 自動セーブされない）→ 別行に 戻す
+        G.saveAuto(); G.sfx('item');
         await G.say(['いらいを うけた！', '（どちらも もりで たっせいできる）']);
         return;
       }
