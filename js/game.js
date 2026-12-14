@@ -156,6 +156,7 @@ function respawnPoint() {
 // ---------- セーブ ----------
 function saveGame(auto) {
   const s = Game.S; if (!s) return false;
+  if (auto && typeof C1 !== 'undefined' && C1.dnbLock && !C1.dnbCommit) return false; // v25-07 R1: C06 三連戦 中の 未確定状態は 自動保存しない（確定保存だけ 許可）
   const meta = { map: s.map, x: s.x, y: s.y, dir: s.dir, savedAt: s.savedAt, auto: s.auto }; // v25-07 R4: 失敗時は 保存メタデータも もとに もどす
   s.map = Game.mapId; s.x = Game.p.x; s.y = Game.p.y; s.dir = Game.p.dir; s.savedAt = Date.now(); s.auto = !!auto;
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); Game.saveErr = false; return true; }

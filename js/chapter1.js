@@ -281,7 +281,7 @@ const C1 = {
   // デク・ノウ・ボウの マップ配置を 出すか（マップ用スプライトが ある とき。preview は 検証専用）
   dnbVisible() { const a = DATA.ch1.dnbArt; return !!(a.map || a.preview); },
   // 出口直前で 三連戦を 始めるか。セーブ項目は 増やさない（step5 かつ c1_dnb 未了）。
-  dnbLock: false,
+  dnbLock: false, dnbCommit: false,
   _dnbRun: false,
   dnbReady() {
     if (this._dnbRun || this.dnbLock) return false;
@@ -588,6 +588,7 @@ Object.assign(DATA.events, {
     if (C1._dnbRun || STEP() !== 5 || (G.flag('c1_dnb') && !resume)) return;
     C1._dnbRun = true; C1.dnbLock = true;
     const lay = DATA.ch1.dnbGuild;
+    let revert = false; // 保存不能で 明示的に 中断 → 最後の 永続状態へ 安全復帰（finally の あと）
     try {
       const avoid = new Set();
       const add = list => list.forEach(([x, y]) => avoid.add(x + ',' + y));
@@ -605,11 +606,14 @@ Object.assign(DATA.events, {
       await wait(40); // 囲んで こちらを 向いた 状態を 見せてから 会話
       const S = Game.S, cfg = DATA.ch1.dnb;
       let won = true, exp = 0, gold = 0, xm = 1, xsrc = '', aborted = false;
-      const retry = async fn => { // R4: 保存に 失敗したら 変更前へ もどし、再試行を えらべる（戻した ときは false）
+      const canRevert = () => typeof continueGame === 'function' && !!loadSave();
+      const retry = async fn => { // R4: 保存に 失敗したら 変更前へ もどし、同じ 結果で 再試行（再戦・再付与なし）。いいえ＝明示的な 中断（false）
         for (;;) {
-          const r = G.txn(fn); if (r.ok) return true;
+          let r; C1.dnbCommit = true; // この イベントの 確定保存だけが 保存できる（未確定状態の 自動保存は saveGame が 拒否）
+          try { r = G.txn(fn); } finally { C1.dnbCommit = false; }
+          if (r.ok) return true;
           if (r.why !== 'save') return false;
-          await Txn.failMsg(G); await G.say(['もういちど ためしますか？'], { keep: true });
+          await Txn.failMsg(G); await G.say(['もういちど ためしますか？', 'いいえ：きろくずみの', 'ところへ もどる'], { keep: true });
           if (await G.choose(['はい', 'いいえ'], { x: 112, y: 100 }) !== 0) return false;
         }
       };
@@ -642,7 +646,7 @@ Object.assign(DATA.events, {
         G.setFlag('c1_dnb', won ? 'win' : 'lose'); ST().dnb = { won, exp, gold, mid: true, lvs };
         S.hp = P.maxhp(); S.mp = P.maxmp(); return { ok: true };
       });
-      if (!okMid) aborted = true; // 保存できず 取り消し: 報酬なし・フラグなし（三連戦は もう一度）
+      if (!okMid) { aborted = true; if (canRevert()) { revert = true; await G.say(['きろくが できないため', 'さいごに きろくした', 'ところへ もどります。']); } } // 中断: 戦闘結果は すてて 永続状態へ（報酬なし・フラグなし）
       }
       if (!aborted) {
       if (won) {
@@ -673,6 +677,7 @@ Object.assign(DATA.events, {
       await G.say(['（見た目は15歳、中身は50歳。', '若い頃の自分を', '見ているような気がした）']);
       await G.say(['ゼノ「……へっ。受付で', 'エレナが呼んでたぜ」']);
       }
+      if (!revert) {
       await G.walkNpcs([{ id: 'zeno', path: lay.zenoBack }]);
       await G.walkTo('zeno', lay.zenoHome[0], lay.zenoHome[1]);
       G.resetNpcFacing('zeno');
@@ -684,12 +689,17 @@ Object.assign(DATA.events, {
         G.resetNpcFacing(id);
       }
       await wait(8);
-      // 全員 帰還後の 完了保存（step6・レベルアップ後も HP/MP 最大）。成功後に 操作解除。失敗は 再試行／中間状態から 再開できる
-      if (!aborted) await retry(() => { S.hp = P.maxhp(); S.mp = P.maxmp(); if (ST().dnb) ST().dnb.mid = false; C1.step(6); return { ok: true }; });
+      }
+      // 全員 帰還後の 完了保存（step6・レベルアップ後も HP/MP 最大）。成功するまで 操作は 解除しない。いいえ＝中断 → 永続状態（中間）から 再開
+      if (!aborted) {
+        const okC = await retry(() => { S.hp = P.maxhp(); S.mp = P.maxmp(); if (ST().dnb) ST().dnb.mid = false; C1.step(6); return { ok: true }; });
+        if (!okC && canRevert()) { revert = true; await G.say(['きろくが できないため', 'さいごに きろくした', 'ところへ もどります。']); }
+      }
     } finally {
       for (const d of ['up', 'down', 'left', 'right']) Input.release(d);
-      C1._dnbRun = false; C1.dnbLock = false;
+      C1._dnbRun = false; C1.dnbLock = false; C1.dnbCommit = false;
     }
+    if (revert) await continueGame(); // 最後の 永続状態を よみこみなおす（中間なら 事後演出から 再開・未保存の 結果は すてる）
   },
   // CH1-07 受注
   async c1_caveQuest(G) {
