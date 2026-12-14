@@ -138,13 +138,17 @@ const Affix = {
 const AffixUI = {
   // 神匠 Lv10 以上で はじめて たずねた ときの 説明イベント（1回だけ）
   async intro(G) {
-    await G.say(['ガルド「……待て。', 'その装備、お前が鍛えたのか」']);
-    await G.say(['ガルド「いい腕だ。', '神匠の力、本物らしいな」']);
-    await G.say(['ガルド「魔物の素材には、', '力が宿ってる。', 'それを装備に移すんだ」']);
-    await G.say(['ガルド「特殊効果の付与だ。', '装備ひとつに、効果ひとつ。', '素材と代金はもらうぜ」']);
-    await G.say(['ガルド「失敗はしねえ。', '装備も強化値も、そのままだ。', '何を付けるかは、お前が決めな」']);
+    // 台詞は LUMEN 監修 確定版（Crosswalk #j6y9yi ①〜⑦・解放通知・再訪・対象装備なし）。/ の 位置で 改行
+    await G.say(['ガルド「……ほう。', 'その そうびは', 'おまえが きたえたのか？」']);
+    await G.say(['ガルド「いい うでだ。', 'さすがは しんしょうだな。」']);
+    await G.say(['ガルド「まものの そざいには', 'ふしぎな ちからが', 'やどっている。」']);
+    await G.say(['ガルド「その ちからを', 'そうびに うつすことが', 'できるんだ。」']);
+    await G.say(['ガルド「そうびひとつに', 'つけられる ちからは', 'ひとつだけだ。」']);
+    await G.say(['ガルド「そざいと だいきんは', 'もらうが、しっぱいは', 'しない。あんしんしろ。」']);
+    await G.say(['ガルド「きたえた そうびの', 'つよさも そのままだ。']); // ⑦は 4行のため 2行ずつ 2ページ
+    await G.say(['なにを つけるかは', 'おまえしだいだ。」']);
     Affix.unlock(); G.sfx('level');
-    await G.say(['（ガルドの かじやで', 'とくしゅこうかを', 'つけられるように なった！）']);
+    await G.say(['ガルドの かじやで', 'とくしゅこうかを', 'つけられるように なった！']);
   },
   // つけられる そうび: そうび中 → もちもの の じゅん（IDごと 1つ）
   candidates() { const S = Game.S, ids = []; for (const id of [S.eq.weapon, S.eq.armor, ...S.inv.map(e => e.id)]) if (Affix.slotOf(id) && !ids.includes(id)) ids.push(id); return ids; },
@@ -158,7 +162,7 @@ const AffixUI = {
   },
   async service(G) {
     for (;;) {
-      if (!this.candidates().length) { await G.say(['ガルド「装備を', '持ってきてくれ」']); return; }
+      if (!this.candidates().length) { await G.say(['ガルド「まずは そうびを', 'もってきてくれ。」']); return; }
       const id = await this.pickEquip('どれに つける？'); if (!id) return;
       await this.pickMat(G, id);
     }
@@ -194,10 +198,10 @@ const AffixUI = {
       drawText('そうび・きょうかちは のこる', 8, 81, 2);
     });
     if (cur) await G.say(['（いまの こうかは', 'うわがき される）']);
-    await G.say([Affix.label(a) + 'を つけますか？'], { keep: true });
+    await G.say(this.askLines(Affix.label(a) + 'を', 'つけますか？'), { keep: true });
     if (await G.choose(['はい', 'いいえ'], { x: 112, y: 100 }) !== 0) { UI.remove(pp); return false; }
     if (r.rare) {
-      await G.say(['きしょうな そざいです。', `${DATA.materials[m].name}を つかいますか？`], { keep: true });
+      await G.say(['きしょうな そざいです。'].concat(this.askLines(DATA.materials[m].name + 'を', 'つかいますか？')), { keep: true });
       if (await G.choose(['はい', 'いいえ'], { x: 112, y: 100 }) !== 0) { UI.remove(pp); return false; }
     }
     const res = Affix.apply(id, m);
@@ -208,6 +212,9 @@ const AffixUI = {
     await this.nameFlow(G, id, true);
     return true;
   },
+  // はい／いいえ の 選択窓（x=112）に 文字が かからないよう、1行に 入らない ときは 「〜を」「〜ますか？」の 2行に 分ける
+  ASK_MAX_X: 112 - 8 - 2,
+  askLines(head, tail) { const one = head + ' ' + tail; return textW(one) <= this.ASK_MAX_X ? [one] : [head, tail]; },
   async nameFlow(G, id, ask) {
     if (ask) {
       await G.say(['そうびに なまえを つけますか？', '（つけなくても よい）'], { keep: true });
@@ -218,7 +225,7 @@ const AffixUI = {
     Affix.setName(id, n); Audio8.sfx('ok'); await G.say([`「${Cheat.itemName(id)}」に なった！`]);
   },
   async rename(G) {
-    if (!this.candidates().length) { await G.say(['ガルド「装備を', '持ってきてくれ」']); return; }
+    if (!this.candidates().length) { await G.say(['ガルド「まずは そうびを', 'もってきてくれ。」']); return; }
     const id = await this.pickEquip('なまえを つける'); if (!id) return;
     const c = await menu({ items: ['なまえを かえる', { label: 'もとに もどす', disabled: !Affix.nameOf(id) }, 'やめる'], x: 40, y: 40, w: 112 });
     if (c === 0) await this.nameFlow(G, id, false);

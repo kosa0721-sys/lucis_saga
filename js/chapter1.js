@@ -371,7 +371,7 @@ Object.assign(DATA.talks, {
       if (Affix.canUnlock() && !Affix.unlocked()) await AffixUI.intro(G);
       if (Affix.unlocked()) {
         for (;;) {
-          await G.say(['ガルド「今日は 何の用だ？」'], { keep: true });
+          await G.say(['ガルド「きょうは なにの ようだ？」'], { keep: true });
           const c = await G.choose(['とくしゅこうか', 'なまえを つける', 'てっこうせき', 'やめる']);
           if (c === 0) await AffixUI.service(G);
           else if (c === 1) await AffixUI.rename(G);
@@ -413,6 +413,8 @@ Object.assign(DATA.talks, {
   async baltor(G) {
     const st = STEP();
     if (st === 8 && G.flag('c1_baltorOpen')) return DATA.events.c1_report(G);
+    // v25-01（CHRONICLE R3）: 防衛成功（step11 保存）の あと、昇格前に 再読込すると 進行手段が なかった → バルトルから 昇格イベントを 再開
+    if (st === 11) return DATA.events.c1_promote(G);
     if (st >= 12) { await G.say(['バルトル「おうとでも その ちからを', 'ぞんぶんに ふるってくれ」']); return; }
     await G.say(['バルトル「ギルドマスターの バルトルだ。', 'しっかり はげめよ」']);
   },
@@ -692,7 +694,9 @@ Object.assign(DATA.events, {
   async c1_defense(G) {
     const s = ST(), W = DATA.ch1.waves;
     if (STEP() !== 10) return;
-    if (s.wave) await G.say([`ゼノ「つづきだ！ ${W[s.wave].name}が くるぞ！」`]);
+    // v25-01（CHRONICLE R3）: 全波 済み（wave>=4）で step10 の まま の セーブでも W[wave] を 参照しない（下の 防衛成功へ すすむ）
+    if (s.wave && s.wave < W.length) await G.say([`ゼノ「つづきだ！ ${W[s.wave].name}が くるぞ！」`]);
+    else if (s.wave) { /* 全波 済み: 台詞なしで 防衛成功へ */ }
     else {
       await G.say(['ゼノ「来たぞ！ 魔物の群れだ！', 'ここで食い止める！」']);
       await G.say(['ゼノ「俺は西側の魔物を', '食い止める！」']);
@@ -705,9 +709,13 @@ Object.assign(DATA.events, {
         const r = await G.battle(wv.list[i], { noRun: true });
         if (r !== 'win') return; // まけ → 安全地点から さいちょうせん（クリアした なみは のこる）
       }
-      s.wave++; G.saveAuto();
+      s.wave++;
       // v2.4 C09: 第二波の あと リリィの 薬草（受け取りは 1回だけ）→ ゼノの 予告（第二波／第三波／最後の波）
-      if (s.wave === 2 && !G.flag('c1_lilyHerb')) { G.setFlag('c1_lilyHerb'); Bag.add('herb', 3); G.sfx('item'); await G.say(['リリィ「お兄ちゃん、これ使って！」', '{name}は やくそうを 3つ うけとった！']); }
+      // v25-01（CHRONICLE R2）: 薬草と フラグを 先に 付与してから 保存（保存後に 付与すると、つぎの 保存前に 再読込した とき 薬草が 失われた）
+      const lilyHerb = s.wave === 2 && !G.flag('c1_lilyHerb');
+      if (lilyHerb) { G.setFlag('c1_lilyHerb'); Bag.add('herb', 3); }
+      G.saveAuto();
+      if (lilyHerb) { G.sfx('item'); await G.say(['リリィ「お兄ちゃん、これ使って！」', '{name}は やくそうを 3つ うけとった！']); }
       if (s.wave >= W.length) break;
       await G.say([['', 'ゼノ「第二波が来る！', 'ゼノ「第三波が来る！', 'ゼノ「最後の波だ！'][s.wave], '今のうちに準備しろ！」'], { keep: true });
       const c = await G.choose(['つぎへ', 'じゅんび', 'しりぞく']);
