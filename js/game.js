@@ -156,8 +156,10 @@ function respawnPoint() {
 // ---------- セーブ ----------
 function saveGame(auto) {
   const s = Game.S; if (!s) return false;
+  const meta = { map: s.map, x: s.x, y: s.y, dir: s.dir, savedAt: s.savedAt, auto: s.auto }; // v25-07 R4: 失敗時は 保存メタデータも もとに もどす
   s.map = Game.mapId; s.x = Game.p.x; s.y = Game.p.y; s.dir = Game.p.dir; s.savedAt = Date.now(); s.auto = !!auto;
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); Game.saveErr = false; return true; } catch (e) { Game.saveErr = true; Game.saveErrN = (Game.saveErrN | 0) + 1; return false; }
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); Game.saveErr = false; return true; }
+  catch (e) { for (const k in meta) { if (meta[k] === undefined) delete s[k]; else s[k] = meta[k]; } Game.saveErr = true; Game.saveErrN = (Game.saveErrN | 0) + 1; return false; }
 }
 // v25-07 R4: 自動セーブの 失敗は フィールドに もどった ときに 明示で しらせる（呼び出し側の 進行は 止めない・つぎの 自動セーブ／手動セーブで 再試行）
 async function saveErrNotice() {
