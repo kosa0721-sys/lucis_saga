@@ -227,10 +227,15 @@ const Cheat = {
   // 基本性能 × きょうか倍率（基本性能だけに かける・切りすて）。enh>=1 かつ base>0 なら 1段階ごとに 最低+1 は 必ず あがる
   eqMul(base, n) { return n <= 0 || base <= 0 ? base : Math.max(base + n, Math.floor(base * (1 + n * DATA.enh.mulPer))); },
   eqVal(id, key) { if (!id) return 0; return this.eqMul(DATA.items[id][key] || 0, this.enhOf(id)); },
-  itemName(id) { const n = this.enhOf(id), nm = typeof Affix !== 'undefined' && Affix.nameOf(id); return (nm || DATA.items[id].name) + (n ? '+' + n : ''); }, // nm: ガルドで つけた なまえ（表示だけ）
+  itemName(id) { const n = this.enhOf(id); return DATA.items[id].name + (n ? '+' + n : ''); }, // 基底IDの 表示名（きょうか値は 基底IDごと）
+  // v25-07: 個体の 表示名（ガルドで つけた なまえ＝個体ごと・表示だけ）
+  unitName(u) { const id = Unit.baseOf(u); if (!id) return ''; const n = this.enhOf(id), nm = typeof Affix !== 'undefined' && Affix.nameOf(u); return (nm || DATA.items[id].name) + (n ? '+' + n : ''); },
   mat(k) { return this.st().mats[k] || 0; },
   addMat(k, n = 1) { const m = this.st().mats; m[k] = Math.min(999, (m[k] || 0) + n); },
-  monMats() { return Object.keys(DATA.materials).filter(k => k !== 'ore' && this.mat(k) > 0).sort((a, b) => this.mat(b) - this.mat(a)); },
+  // v25-07: 汎用の まもの素材（保護素材 hobH / leadB / phantom は ふくめない＝汎用きょうかで 消費しない・ぶんかいで 生成しない）
+  monMats() { return Object.keys(DATA.materials).filter(k => k !== 'ore' && !Affix.isProtectedMat(k) && this.mat(k) > 0).sort((a, b) => this.mat(b) - this.mat(a)); },
+  // 素材の 価値順（FORGE 販売価格。値段の ない 素材は 最後）: ぶんかいの 返却は 安い順
+  matValue(k) { const p = DATA.matShop[k]; return typeof p === 'number' ? p : 1e9; },
   monTotal() { return this.monMats().reduce((s, k) => s + this.mat(k), 0); },
   enhCost(id) { return DATA.enh.cost(this.enhOf(id) + 1); },
   canEnhance(id) {
@@ -244,7 +249,9 @@ const Cheat = {
   enhance(id) { // 成功率 100%
     if (this.canEnhance(id) !== 'ok') return false;
     const c = this.enhCost(id), st = this.st();
-    st.mats.ore -= c.ore; for (let n = c.mon; n > 0; n--) { const k = this.monMats()[0]; st.mats[k]--; }
+    // v25-07: 実際に 消費した 汎用素材を 基底IDごとに 記録（ぶんかい返却の 上限・種類の もと）
+    st.enhMat = st.enhMat || {}; const rec = st.enhMat[id] = st.enhMat[id] || {};
+    st.mats.ore -= c.ore; for (let n = c.mon; n > 0; n--) { const k = this.monMats()[0]; st.mats[k]--; rec[k] = (rec[k] || 0) + 1; }
     Game.S.gold -= c.gold;
     st.enh[id] = this.enhOf(id) + 1;
     // 累計きょうか段階: その そうびで はじめて とどいた 段階だけ 数える（ぶんかい→さいきょうか では ふえない）
@@ -265,10 +272,21 @@ const Cheat = {
   dismantle(id) { // 原品・個数・そうび状態は そのまま。きょうか値だけ 0に もどす（enhPeak / enhSteps / enhancedKinds は のこす＝再きょうかで 進化条件を ふやせない）
     if (!this.canDismantleItem(id)) return null;
     const y = this.dismantleYield(id);
-    delete this.st().enh[id]; if (y.ore) this.addMat('ore', y.ore); if (y.mon) this.addMat(this.bestMonMatFor(), y.mon);
-    return y;
+    const st = this.st(), back = this.dismantleMats(id, y.mon);
+    delete st.enh[id]; if (st.enhMat) delete st.enhMat[id]; if (y.ore) this.addMat('ore', y.ore);
+    for (const k in back) this.addMat(k, back[k]);
+    y.mats = back; return y;
   },
-  bestMonMatFor() { return this.monMats()[0] || 'slimeC'; },
+  // v25-07 経済閉路: 返す まもの素材は「その基底IDに 実際に 投入した 汎用素材」から 安い順に 返却数ぶん。
+  // 旧セーブ（記録なし・不足）は いちばん安い 汎用素材（スライム核）で うめる。保護素材は けっして 生成しない
+  dismantleMats(id, n) {
+    const rec = (this.st().enhMat || {})[id] || {}, out = {};
+    const ks = Object.keys(rec).filter(k => DATA.materials[k] && !Affix.isProtectedMat(k)).sort((a, b) => this.matValue(a) - this.matValue(b));
+    for (const k of ks) { if (n <= 0) break; const t = Math.min(n, rec[k]); if (t > 0) { out[k] = t; n -= t; } }
+    if (n > 0) out.slimeC = (out.slimeC || 0) + n;
+    return out;
+  },
+  bestMonMatFor() { return 'slimeC'; }, // v25-07: 旧API（返却は dismantleMats）
   starter() { // 転生直後の 支給（1回だけ）
     if (!this.is('godsmith') || this.st().unlockFlags.starter) return null;
     const s = this.eff('starter') || {}; for (const k in s) this.addMat(k, s[k]);
@@ -308,6 +326,8 @@ const Cheat = {
     c.enhSteps = Math.max(num(c.enhSteps, 0), peakSum);
     // 特殊効果付与（affix / eqNames）: v5 の まま 追加。旧セーブは 空から
     if (typeof Affix !== 'undefined') Affix.normalize(c);
+    // v25-07: きょうかで 投入した 汎用素材の 記録（基底IDごと）。旧セーブは 空（ぶんかいは 最安素材で 返す）
+    c.enhMat = obj(c.enhMat); for (const k in c.enhMat) { if (!c.enh[k]) { delete c.enhMat[k]; continue; } const r = obj(c.enhMat[k]), o = {}; for (const m in r) if (DATA.materials[m] && m !== 'ore' && !(typeof Affix !== 'undefined' && Affix.isProtectedMat(m))) { const v = num(r[m], 0); if (v > 0) o[m] = Math.min(9999, v); } c.enhMat[k] = o; }
     return c;
   },
 };

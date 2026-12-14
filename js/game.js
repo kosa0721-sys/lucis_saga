@@ -39,8 +39,38 @@ const P = {
 };
 
 // ---------- アイテム ----------
+// v25-07 個体ID: ぶき・ぼうぐは 1行=1個体（{id, n:1, u}）。u は 永続の 個体ID（基底ID id とは べつ）。そうび中の 個体は S.eqU[slot]。
+// 特殊効果（c.affix）・なまえ（c.eqNames）は 個体ID u に むすびつく（同じ 基底IDの べつの 個体とは 共有しない）。きょうか値は 従来どおり 基底IDごと。
+const Unit = {
+  isEq(id) { const k = id && DATA.items[id] && DATA.items[id].kind; return k === 'weapon' || k === 'armor'; },
+  newId(s = Game.S) { s.uidNext = (s.uidNext | 0) + 1; return 'e' + s.uidNext; },
+  // すべての 個体: [{u, id, slot(そうび中なら), row(もちものなら)}]
+  all(s = Game.S) {
+    const out = []; if (!s) return out;
+    for (const sl of ['weapon', 'armor']) if (s.eq[sl] && s.eqU && s.eqU[sl]) out.push({ u: s.eqU[sl], id: s.eq[sl], slot: sl });
+    for (const e of s.inv) if (e.u && this.isEq(e.id)) out.push({ u: e.u, id: e.id, row: e });
+    return out;
+  },
+  find(u, s = Game.S) { return u ? this.all(s).find(o => o.u === u) || null : null; },
+  baseOf(u, s = Game.S) { const o = this.find(u, s); return o ? o.id : null; },
+  isEquipped(u, s = Game.S) { return !!u && !!s.eqU && (s.eqU.weapon === u || s.eqU.armor === u); },
+  // 旧セーブ・新規: 個体IDの ない ぶき・ぼうぐに 安定した 順（そうび中 ぶき→ぼうぐ→もちもの順）で 採番。重複・不正IDは 採番しなおす
+  normalize(s) {
+    const okId = u => typeof u === 'string' && /^e[0-9]+$/.test(u);
+    s.uidNext = typeof s.uidNext === 'number' && isFinite(s.uidNext) && s.uidNext >= 0 ? Math.floor(s.uidNext) : 0;
+    const eqU = s.eqU && typeof s.eqU === 'object' ? s.eqU : {}; s.eqU = { weapon: null, armor: null };
+    const seen = new Set(), maxN = u => { const n = +u.slice(1); if (n > s.uidNext) s.uidNext = n; };
+    const take = u => { if (okId(u) && !seen.has(u)) { seen.add(u); maxN(u); return u; } return null; };
+    const slots = ['weapon', 'armor'], pend = [];
+    for (const sl of slots) if (s.eq[sl]) { const u = take(eqU[sl]); if (u) s.eqU[sl] = u; else pend.push(o => { s.eqU[sl] = o; }); }
+    for (const e of s.inv) { if (!this.isEq(e.id)) { delete e.u; continue; } e.n = 1; const u = take(e.u); if (u) e.u = u; else { delete e.u; pend.push(o => { e.u = o; }); } }
+    for (const f of pend) { let u; do { u = this.newId(s); } while (seen.has(u)); seen.add(u); f(u); }
+    return s;
+  },
+};
 const Bag = {
   MAX: 16,
+  lastU: null,
   count(id) { const e = Game.S.inv.find(e => e.id === id); return e ? e.n : 0; },
   add(id, n = 1) {
     const it = DATA.items[id]; if (!it) return false; const e = Game.S.inv.find(e => e.id === id);
@@ -48,26 +78,39 @@ const Bag = {
     if (e && it.kind === 'key') return true;
     // キーアイテムは もちもの上限でも 受け取れる（物語進行の 詰み防止）
     if (Game.S.inv.length >= this.MAX && it.kind !== 'key') return false;
-    if (it.kind === 'use') Game.S.inv.push({ id, n }); else for (let i = 0; i < n && (it.kind === 'key' || Game.S.inv.length < this.MAX); i++) Game.S.inv.push({ id, n: 1 });
+    if (it.kind === 'use') Game.S.inv.push({ id, n }); else for (let i = 0; i < n && (it.kind === 'key' || Game.S.inv.length < this.MAX); i++) { const row = { id, n: 1 }; if (Unit.isEq(id)) { row.u = Unit.newId(); this.lastU = row.u; } Game.S.inv.push(row); }
     return it.kind === 'key' || Game.S.inv.some(x => x.id === id);
   },
-  remove(id, n = 1) { const i = Game.S.inv.findIndex(e => e.id === id); if (i < 0) return; Game.S.inv[i].n -= n; if (Game.S.inv[i].n <= 0) Game.S.inv.splice(i, 1); },
+  remove(id, n = 1) {
+    if (Unit.isEq(id)) { for (let k = 0; k < n; k++) { const r = this.plainRow(id) || Game.S.inv.find(e => e.id === id && !Affix.isProtectedUnit(e.u)); if (!r) return; this.removeU(r.u); } return; }
+    const i = Game.S.inv.findIndex(e => e.id === id); if (i < 0) return; Game.S.inv[i].n -= n; if (Game.S.inv[i].n <= 0) Game.S.inv.splice(i, 1);
+  },
+  // 特殊効果・なまえの ない 個体（うる・すてる の とき さきに えらぶ）
+  plainRow(id) { return Game.S.inv.find(e => e.id === id && e.u && !Affix.of(e.u) && !Affix.nameOf(e.u)) || null; },
+  // 個体を もちものから のぞく（効果・なまえの 記録も けす。保護素材つき 個体は よびだし側で 先に こばむ）
+  removeU(u) { const i = Game.S.inv.findIndex(e => e.u === u); if (i < 0) return false; Game.S.inv.splice(i, 1); Affix.dropUnit(u); return true; },
+  pushUnit(id, u) { Game.S.inv.push({ id, n: 1, u }); },
   has(id) { return this.count(id) > 0 || Object.values(Game.S.eq).includes(id); },
   full() { return Game.S.inv.length >= this.MAX; },
 };
 const SLOT_OF = { weapon: 'weapon', armor: 'armor', acc: 'acc' };
 const SLOT_NAME = { weapon: 'ぶき', armor: 'ぼうぐ', acc: 'どうぐ' };
-function equip(id) { // バッグから装備（いまの装備はバッグへ）
-  const slot = SLOT_OF[DATA.items[id].kind]; const old = Game.S.eq[slot];
-  Bag.remove(id); Game.S.eq[slot] = id; if (old) Bag.add(old);
-  clampHpMp();
+function equip(id, u) { // バッグから装備（いまの装備はバッグへ）。ぶき・ぼうぐは 個体 u を 指定（なければ その基底IDの 最初の 個体）
+  const S = Game.S, slot = SLOT_OF[DATA.items[id].kind], old = S.eq[slot], oldU = S.eqU && S.eqU[slot];
+  if (Unit.isEq(id)) {
+    const row = u ? S.inv.find(e => e.u === u && e.id === id) : S.inv.find(e => e.id === id); if (!row) return false;
+    S.inv.splice(S.inv.indexOf(row), 1); S.eq[slot] = id; S.eqU[slot] = row.u;
+  } else { Bag.remove(id); S.eq[slot] = id; }
+  if (old) { if (Unit.isEq(old) && oldU) Bag.pushUnit(old, oldU); else Bag.add(old); }
+  clampHpMp(); return true;
 }
 // そうびを かえて 最大HP（特殊効果 生命増幅）が へったら いまの HP・MP を 上限に おさめる
 function clampHpMp() { const S = Game.S; S.hp = Math.min(S.hp, P.maxhp()); S.mp = Math.min(S.mp, P.maxmp()); }
-function unequip(slot) { const old = Game.S.eq[slot]; if (!old) return false; if (Bag.full()) return false; Game.S.eq[slot] = null; Bag.add(old); clampHpMp(); return true; }
+function unequip(slot) { const S = Game.S, old = S.eq[slot]; if (!old) return false; if (Bag.full()) return false; S.eq[slot] = null; if (Unit.isEq(old) && S.eqU[slot]) { Bag.pushUnit(old, S.eqU[slot]); S.eqU[slot] = null; } else Bag.add(old); clampHpMp(); return true; }
 
 // ---------- G: データ（会話・イベント）から使う API ----------
 const G = {
+  txn: fn => Txn.run(fn),
   say: (l, o) => say(l, o), choose: (o, op) => choose(o, op),
   flag: k => !!Game.S.flags[k], setFlag: (k, v = true) => { Game.S.flags[k] = v; },
   has: id => Bag.has(id), addItem: id => Bag.add(id), gold: () => Game.S.gold, addGold: n => { Game.S.gold = Math.max(0, Math.min(99999, Game.S.gold + n)); },
@@ -114,8 +157,38 @@ function respawnPoint() {
 function saveGame(auto) {
   const s = Game.S; if (!s) return false;
   s.map = Game.mapId; s.x = Game.p.x; s.y = Game.p.y; s.dir = Game.p.dir; s.savedAt = Date.now(); s.auto = !!auto;
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); return true; } catch (e) { return false; }
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); Game.saveErr = false; return true; } catch (e) { Game.saveErr = true; Game.saveErrN = (Game.saveErrN | 0) + 1; return false; }
 }
+// v25-07 R4: 自動セーブの 失敗は フィールドに もどった ときに 明示で しらせる（呼び出し側の 進行は 止めない・つぎの 自動セーブ／手動セーブで 再試行）
+async function saveErrNotice() {
+  if (!Game.saveErr) return; Game.saveErr = false; Audio8.sfx('bump');
+  await say(['（ぼうけんのしょへの きろくに', 'しっぱいしました。', 'メニューの セーブで やりなおせます）']);
+}
+// v25-07 R4: 経済取引（付与・解除・素材購入・てっこうせき）の 原子保存。fn() で 変更 → 保存 → 失敗なら 変更前に もどして false
+const Txn = {
+  KEYS: ['gold', 'inv', 'eq', 'eqU', 'uidNext', 'cheat', 'hp', 'mp', 'flags'],
+  snap() { const S = Game.S, o = {}; for (const k of this.KEYS) o[k] = S[k] === undefined ? undefined : JSON.parse(JSON.stringify(S[k])); return o; },
+  // 参照を たもったまま もとに もどす（Game.S.cheat などを にぎっている コードが 古い オブジェクトを さわらないように）
+  restore(o) {
+    const S = Game.S;
+    for (const k of this.KEYS) {
+      const v = o[k], cur = S[k];
+      if (v === undefined) delete S[k];
+      else if (Array.isArray(v) && Array.isArray(cur)) { cur.length = 0; cur.push(...v); }
+      else if (v && typeof v === 'object' && cur && typeof cur === 'object' && !Array.isArray(cur)) { for (const x of Object.keys(cur)) delete cur[x]; Object.assign(cur, v); }
+      else S[k] = v;
+    }
+  },
+  // fn は 同期で 変更し、成否（false/null で 中止）を かえす。保存に 失敗したら もとに もどして { ok:false, why:'save' }
+  run(fn) {
+    const o = this.snap(); let r;
+    try { r = fn(); } catch (e) { console.warn(e); this.restore(o); return { ok: false, why: 'error' }; }
+    if (!r || r.ok === false) { this.restore(o); return r || { ok: false, why: 'error' }; }
+    if (!saveGame(true)) { this.restore(o); Game.saveErr = false; return { ok: false, why: 'save' }; }
+    return r;
+  },
+  async failMsg(G) { Audio8.sfx('bump'); await say(['きろくに しっぱいしたため', 'とりひきを とりけしました。', '（なにも かわっていません）']); },
+};
 function loadSave() {
   try { const j = localStorage.getItem(SAVE_KEY); return j ? migrateSave(JSON.parse(j)) : null; } catch (e) { console.warn('save load failed', e); return null; }
 }
@@ -166,7 +239,7 @@ function migrateSave(raw) {
     for (let i = 1; i <= s.story.step; i++) s.flags['c1s' + i] = true; }
   s.deaths = num(s.deaths, 0); s.questExp = num(s.questExp, 0);
   // --- もちもの・そうび（消えたIDは すてる）
-  s.inv = arr(s.inv).filter(e => e && DATA.items[e.id]).map(e => ({ id: e.id, n: num(e.n, 1, 1, 99) })).slice(0, Bag.MAX);
+  s.inv = arr(s.inv).filter(e => e && DATA.items[e.id]).map(e => (typeof e.u === 'string' ? { id: e.id, n: num(e.n, 1, 1, 99), u: e.u } : { id: e.id, n: num(e.n, 1, 1, 99) })).slice(0, Bag.MAX);
   const eq = obj(s.eq); s.eq = { weapon: null, armor: null, acc: null };
   for (const k of ['weapon', 'armor', 'acc']) { const id = eq[k]; if (id && DATA.items[id] && DATA.items[id].kind === k) s.eq[k] = id; }
   // --- 恩恵
@@ -183,6 +256,8 @@ function migrateSave(raw) {
   s.cheat.unlockFlags = obj(c.unlockFlags);
   for (const k in s.cheat.allocated) s.cheat.allocated[k] = num(s.cheat.allocated[k], 0);
   Cheat.normalize(s.cheat);
+  // v25-07: 個体IDの 移行（旧セーブは 安定順で 採番・重複は つけなおし）→ 特殊効果・なまえを 個体へ（旧: 基底IDキー）
+  Unit.normalize(s); if (typeof Affix !== 'undefined') Affix.migrate(s);
   // v5 移行: すでに たおした ことの ある 通常魔物は「はじめて たおした」では ないので 初回保証を つかいずみに する（旧セーブで 一斉に 確定捕食させない）
   if (from5 < 5) for (const id of s.cheat.counters.distinctKills) { const b = Cheat.baseOf(id); if (DATA.monsters[b] && !s.cheat.predGuar.includes(b)) s.cheat.predGuar.push(b); }
   if (s.cheat.id === 'predator') s.cheat.equippedSkills = s.cheat.equippedSkills.slice(0, Cheat.eff('slots', s) || 3);
@@ -229,7 +304,7 @@ function safeFloorNear(m, sx, sy) {
   return null;
 }
 function newState(name) {
-  return { v: SAVE_VERSION, cheat: newCheatState(), name: name || 'ゆうしゃ', lv: 1, exp: 0, hp: 20, mp: 4, gold: 30, inv: [{ id: 'herb', n: 2 }], eq: { weapon: 'club', armor: 'cloth', acc: null },
+  return { v: SAVE_VERSION, cheat: newCheatState(), name: name || 'ゆうしゃ', lv: 1, exp: 0, hp: 20, mp: 4, gold: 30, inv: [{ id: 'herb', n: 2 }], eq: { weapon: 'club', armor: 'cloth', acc: null }, eqU: { weapon: 'e1', armor: 'e2' }, uidNext: 2,
     poison: false, flags: {}, map: 'leaf', x: 6, y: 7, dir: 'up', time: 0, steps: 0, kills: 0, story: newStory(), respawn: { map: 'leaf_home', x: 2, y: 2 }, deaths: 0, questExp: 0 };
 }
 
@@ -267,6 +342,7 @@ function fieldUpdate() {
   const p = Game.p;
   Game.npcs.forEach(n => npcUpdate(n));
   if (Game.busy || UI.active || (typeof C1 !== 'undefined' && C1.dnbLock)) return;
+  if (Game.saveErr && !p.moving) { runScript(saveErrNotice); return; } // v25-07 R4: 自動セーブ失敗の 明示通知
   if (p.moving) {
     p.prog += 2; p.anim++;
     if (p.prog >= TS) { p.x = p.tx; p.y = p.ty; p.moving = false; p.prog = 0; onStep(); if (Game.busy || UI.active || Game.mode !== 'field') return; }
@@ -594,7 +670,7 @@ async function fieldMenu() {
     if (i === 3) await equipMenu();
     if (i === 4) {
       await say(['ぼうけんのしょに', 'きろくしますか？'], { keep: true });
-      if (await choose(['はい', 'いいえ']) === 0) { saveGame(false) ? (Audio8.sfx('item'), await say(['ぼうけんのしょに', 'きろくしました。'])) : await say(['きろくに しっぱいしました。']); }
+      if (await choose(['はい', 'いいえ']) === 0) { saveGame(false) ? (Audio8.sfx('item'), await say(['ぼうけんのしょに', 'きろくしました。'])) : (Game.saveErr = false, await say(['きろくに しっぱいしました。', 'もういちど セーブを ためしてね。'])); }
     }
   }
   UI.remove(st);
@@ -656,7 +732,7 @@ async function useItem(id, inBattle) { // 戻り値: {used, msgs, ret}
   return { used: true, msgs };
 }
 function invItems(filter) { return Game.S.inv.map((e, i) => ({ e, i })).filter(o => !filter || filter(DATA.items[o.e.id])); }
-function itemLabel(e) { const it = DATA.items[e.id]; return { label: Cheat.itemName(e.id), right: it.kind === 'use' ? '×' + e.n : (it.kind === 'key' ? '★' : '') }; }
+function itemLabel(e) { const it = DATA.items[e.id]; return { label: e.u ? Cheat.unitName(e.u) : Cheat.itemName(e.id), right: it.kind === 'use' ? '×' + e.n : (it.kind === 'key' ? '★' : '') }; }
 async function itemMenuField() {
   for (;;) {
     const list = invItems();
@@ -671,20 +747,23 @@ async function itemMenuField() {
     const c = await menu({ items: opts, x: 80, y: 60, w: 72 });
     if (c < 0) continue;
     if (c === 0) {
-      if (opts[0] === 'そうびする') { equip(id); Audio8.sfx('ok'); await say([`${it.name}を そうびした。`]); continue; }
+      if (opts[0] === 'そうびする') { equip(id, list[i].e.u); Audio8.sfx('ok'); await say([`${it.name}を そうびした。`]); continue; }
       const r = await useItem(id, false); await say(r.msgs);
       if (r.ret) { UI.stack = []; const h = homeWarp(); await warpTo(h.map, h.x, h.y, h.dir, 'magic'); return true; }
     } else {
       if (it.kind === 'key') { await say(['それを すてるなんて', 'とんでもない！']); continue; }
+      const u = list[i].e.u;
+      if (u && Affix.isProtectedUnit(u)) { await say(['きしょうな そざいが やどっている。', 'かじやで こうかを はずしてから', 'すてよう。']); continue; }
       await say([`${it.name}を すてますか？`], { keep: true });
-      if (await choose(['はい', 'いいえ']) === 0) { Bag.remove(id, list[i].e.n); await say([`${it.name}を すてた。`]); }
+      if (await choose(['はい', 'いいえ']) === 0) { if (u) Bag.removeU(u); else Bag.remove(id, list[i].e.n); await say([`${it.name}を すてた。`]); }
     }
   }
 }
 async function equipMenu() {
   const S = Game.S, slots = ['weapon', 'armor', 'acc'];
   let sel = 0, desc = '', afx = '';
-  const af = id => (id && typeof Affix !== 'undefined' && Affix.of(id) ? Affix.appraise(Affix.of(id)) : '');
+  const af = u => (u && typeof Affix !== 'undefined' && Affix.of(u) ? Affix.appraise(Affix.of(u)) : '');
+  const eqName = s => (S.eqU && S.eqU[s] ? Cheat.unitName(S.eqU[s]) : Cheat.itemName(S.eq[s]));
   const info = panel(() => {
     drawWin(0, 64, W, 80);
     drawText('こうげき ' + P.atk(), 8, 72); drawText('ぼうぎょ ' + P.def(), 8, 84); drawText('すばやさ ' + P.agi(), 8, 96);
@@ -693,18 +772,18 @@ async function equipMenu() {
     if (desc) drawText(desc, 8, 128, 2);
   });
   for (;;) {
-    const items = slots.map(s => ({ label: SLOT_NAME[s] + '：' + (S.eq[s] ? Cheat.itemName(S.eq[s]) : 'なし') }));
-    const i = await menu({ items, x: 0, y: 0, w: W, title: 'そうび（3つまで）', sel, onMove: k => { desc = S.eq[slots[k]] ? DATA.items[S.eq[slots[k]]].desc : ''; afx = af(S.eq[slots[k]]); } });
+    const items = slots.map(s => ({ label: SLOT_NAME[s] + '：' + (S.eq[s] ? eqName(s) : 'なし') }));
+    const i = await menu({ items, x: 0, y: 0, w: W, title: 'そうび（3つまで）', sel, onMove: k => { desc = S.eq[slots[k]] ? DATA.items[S.eq[slots[k]]].desc : ''; afx = af(S.eqU && S.eqU[slots[k]]); } });
     if (i < 0) break; sel = i;
     const slot = slots[i];
     const cands = invItems(it => it.kind === slot);
-    const opts = cands.map(o => ({ label: Cheat.itemName(o.e.id) }));
+    const opts = cands.map(o => ({ label: o.e.u ? Cheat.unitName(o.e.u) : Cheat.itemName(o.e.id) }));
     opts.push({ label: 'はずす', disabled: !S.eq[slot] });
-    const c = await menu({ items: opts, x: 24, y: 24, w: 128, maxRows: 6, onMove: k => { desc = k < cands.length ? DATA.items[cands[k].e.id].desc : ''; afx = k < cands.length ? af(cands[k].e.id) : ''; } });
+    const c = await menu({ items: opts, x: 24, y: 24, w: 128, maxRows: 6, onMove: k => { desc = k < cands.length ? DATA.items[cands[k].e.id].desc : ''; afx = k < cands.length ? af(cands[k].e.u) : ''; } });
     if (c < 0) continue;
-    if (c < cands.length) { equip(cands[c].e.id); Audio8.sfx('ok'); }
+    if (c < cands.length) { equip(cands[c].e.id, cands[c].e.u); Audio8.sfx('ok'); }
     else if (!unequip(slot)) await say(['もちものが いっぱいで', 'はずせない。']);
-    desc = S.eq[slot] ? DATA.items[S.eq[slot]].desc : ''; afx = af(S.eq[slot]);
+    desc = S.eq[slot] ? DATA.items[S.eq[slot]].desc : ''; afx = af(S.eqU && S.eqU[slot]);
   }
   UI.remove(info);
 }
@@ -744,24 +823,27 @@ const Shop = {
       if (Bag.full() && !(it.kind === 'use' && Bag.count(id))) { await say(['もちものが いっぱいだよ。']); continue; }
       await say([`${it.name}だね。`, `${it.price}ゴールドだよ。いいかい？`], { keep: true });
       if (await choose(['はい', 'いいえ']) !== 0) continue;
-      G.addGold(-it.price); Bag.add(id); Audio8.sfx('item');
+      G.addGold(-it.price); Bag.add(id); Audio8.sfx('item'); const nu = Unit.isEq(id) ? Bag.lastU : null;
       if (SLOT_OF[it.kind]) {
         await say(['まいど！', 'いま そうびしていくかい？'], { keep: true });
-        if (await choose(['はい', 'いいえ']) === 0) { equip(id); await say([`${it.name}を そうびした！`]); }
+        if (await choose(['はい', 'いいえ']) === 0) { equip(id, nu); await say([`${it.name}を そうびした！`]); }
       } else await say(['まいど！']);
     }
   },
   // うれる もの（もちもの内・同じ IDは 1行に まとめて 所持数を だす。そうび中の ものは かぞえない）
+  // v25-07: ぶき・ぼうぐは 効果も なまえも ない 個体だけを まとめる。効果・なまえつきの 個体は 1行ずつ（u）。保護素材つきは うる前に はずす必要あり
   sellRows() {
     const rows = [];
     for (const o of invItems(it => it.kind !== 'key' && !it.nosell)) {
-      const id = o.e.id, n = DATA.items[id].kind === 'use' ? o.e.n : 1, r = rows.find(r => r.id === id);
+      const id = o.e.id, u = o.e.u;
+      if (u && (Affix.of(u) || Affix.nameOf(u))) { rows.push({ id, n: 1, u }); continue; }
+      const n = DATA.items[id].kind === 'use' ? o.e.n : 1, r = rows.find(r => r.id === id && !r.u);
       if (r) r.n += n; else rows.push({ id, n });
     }
     return rows;
   },
   // うる こすうを えらぶ: 上下 ±1（はしで まわる）・左右 ±10（1〜所持数で とめる）。A=けってい→こすう / B=やめる→0
-  pickQty(max, unit) {
+  pickQty(max, unit, title = 'いくつ うる？') {
     return new Promise(res => {
       let n = 1;
       const w = { qty: true, get n() { return n; }, x: 16, y: 36, w: 128, h: 56,
@@ -779,7 +861,7 @@ const Shop = {
         },
         draw() {
           drawWin(this.x, this.y, this.w, this.h);
-          drawText('いくつ うる？', this.x + 10, this.y + 8);
+          drawText(title, this.x + 10, this.y + 8);
           const q = '×' + n, g = (unit * n) + 'G';
           drawText(q, this.x + 16, this.y + 24);
           drawText(g, this.x + this.w - 10 - textW(g), this.y + 24);
@@ -794,15 +876,16 @@ const Shop = {
       const list = this.sellRows(); // うるたびに 作りなおす: 売った あとの 所持数が すぐ 反映・0こに なった行は きえる
       if (!list.length) { await say(['うれる ものが ないようだね。']); return; }
       sel = Math.max(0, Math.min(sel, list.length - 1));
-      const i = await menu({ items: list.map(o => ({ label: `${DATA.items[o.id].name} x${o.n}`, right: Math.floor(DATA.items[o.id].price / 2) + 'G' })), x: 0, y: 20, w: W, maxRows: 6, sel });
+      const i = await menu({ items: list.map(o => ({ label: o.u ? Cheat.unitName(o.u) : `${DATA.items[o.id].name} x${o.n}`, right: Math.floor(DATA.items[o.id].price / 2) + 'G' })), x: 0, y: 20, w: W, maxRows: 6, sel });
       if (i < 0) return; sel = i;
-      const id = list[i].id, it = DATA.items[id], pr = Math.floor(it.price / 2), own = list[i].n;
+      const id = list[i].id, it = DATA.items[id], pr = Math.floor(it.price / 2), own = list[i].n, su = list[i].u;
+      if (su && Affix.isProtectedUnit(su)) { await say(['きしょうな そざいが やどっているね。', 'かじやで こうかを はずしてから', 'もってきておくれ。']); continue; }
       let q = 1;
       if (own > 1) { q = await this.pickQty(own, pr); if (q <= 0) continue; } // 2こ以上 もっている ときだけ こすうを えらぶ（Bで もどる）
       const total = pr * q;
       await say([q > 1 ? `${it.name}を ${q}こなら` : `${it.name}なら`, `${total}ゴールドで かいとろう。`, 'いいかい？'], { keep: true });
       if (await choose(['はい', 'いいえ']) !== 0) continue;
-      if (it.kind === 'use') Bag.remove(id, q); else for (let k = 0; k < q; k++) Bag.remove(id); // そうび品は 1つずつ べつの行なので 1こずつ けす
+      if (su) Bag.removeU(su); else if (it.kind === 'use') Bag.remove(id, q); else for (let k = 0; k < q; k++) Bag.remove(id); // そうび品は 1つずつ べつの行なので 1こずつ けす
       G.addGold(total); Audio8.sfx('item'); await say(['まいど！']);
     }
   },

@@ -372,10 +372,18 @@ Object.assign(DATA.talks, {
       if (Affix.unlocked()) {
         for (;;) {
           await G.say(['ガルド「きょうは なにの ようだ？」'], { keep: true });
-          const c = await G.choose(['とくしゅこうか', 'なまえを つける', 'てっこうせき', 'やめる']);
+          // v25-07 #utgewt / #jobocf: 付与・解除・素材購入・素材鑑定（無料）・神匠について を 追加（既存の なまえ・てっこうせき は 維持）
+          const opts = ['とくしゅこうか', 'こうかを はずす', 'そざいを かう', 'そざいかんてい', 'しんしょうについて', 'なまえを つける', 'てっこうせき', 'やめる'];
+          const mw = Math.max(...opts.map(textW)) + 24;
+          const i = await menu({ items: opts, x: W - mw, y: 0, w: mw, cancel: true, maxRows: 6 }); closeKept();
+          const c = i < 0 ? opts.length - 1 : i;
           if (c === 0) await AffixUI.service(G);
-          else if (c === 1) await AffixUI.rename(G);
-          else if (c === 2) await this.gardOre(G);
+          else if (c === 1) await AffixUI.removeFlow(G);
+          else if (c === 2) await AffixUI.buyFlow(G);
+          else if (c === 3) await AffixUI.appraise(G);
+          else if (c === 4) await AffixUI.about(G);
+          else if (c === 5) await AffixUI.rename(G);
+          else if (c === 6) await this.gardOre(G);
           else break;
         }
         return;
@@ -389,7 +397,11 @@ Object.assign(DATA.talks, {
       for (;;) {
         const c = await G.choose(['かう', 'やめる']); if (c !== 0) break;
         if (G.gold() < 25) { await G.say(['ガルド「ゴールドが たりねえな」']); break; }
-        G.addGold(-25); Cheat.addMat('ore', 1); G.sfx('item');
+        if (Cheat.mat('ore') >= DATA.matMax) { await G.say(['てっこうせきは もう もちきれない。']); break; }
+        // v25-07 R4: 購入は 原子保存（保存失敗なら もとに もどして 通知）
+        const res = G.txn(() => { if (G.gold() < 25 || Cheat.mat('ore') >= DATA.matMax) return { ok: false, why: 'gold' }; G.addGold(-25); Cheat.addMat('ore', 1); return { ok: true }; });
+        if (!res.ok) { if (res.why === 'save') { await Txn.failMsg(G); continue; } break; }
+        G.sfx('item');
         await G.say([`てっこうせきを てにいれた！（${Cheat.mat('ore')}こ）`, 'まだ かう？'], { keep: true });
       }
     }
