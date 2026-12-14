@@ -286,8 +286,10 @@ const C1 = {
   dnbReady() {
     if (this._dnbRun || this.dnbLock) return false;
     const t = DATA.ch1.dnbGuild.trigger, S = Game.S;
-    return Game.mapId === 'elm_guild' && Game.p && Game.p.x === t[0] && Game.p.y === t[1] && STEP() === 5 && !(S && S.flags && S.flags.c1_dnb);
+    return Game.mapId === 'elm_guild' && Game.p && Game.p.x === t[0] && Game.p.y === t[1] && STEP() === 5 && (!(S && S.flags && S.flags.c1_dnb) || this.dnbMid());
   },
+  // v25-07 R1: 戦闘結果・報酬・回復を 中間保存した 状態（story.dnb.mid）。step6 は まだ 立てない。ロード時は 戦闘・報酬を くりかえさず 事後台詞の 先頭から 再開
+  dnbMid() { const d = Game.S && Game.S.story && Game.S.story.dnb, f = Game.S && Game.S.flags; return !!(d && d.mid && f && f.c1_dnb); },
   count(id) { const s = ST(); if (id === 'herb') return s.herbPicked - (s.qBase.herb || 0); if (id === 'slime') return s.slimeKills - (s.qBase.slime || 0); return 0; },
 };
 
@@ -582,7 +584,8 @@ Object.assign(DATA.events, {
   // ・おわりに 勝敗を 問わず HP・MP を 最大値まで 回復（状態異常の 回復は 未確定のため しない）
   // セーブ項目は 増やさない。step5 = 両方の 報告ずみ・未了（旧セーブも 出口直前から 再開）。c1_dnb と step6 以降は 再発しない。
   async c1_dnb(G) {
-    if (C1._dnbRun || STEP() !== 5 || G.flag('c1_dnb')) return;
+    const resume = C1.dnbMid();
+    if (C1._dnbRun || STEP() !== 5 || (G.flag('c1_dnb') && !resume)) return;
     C1._dnbRun = true; C1.dnbLock = true;
     const lay = DATA.ch1.dnbGuild;
     try {
@@ -601,32 +604,55 @@ Object.assign(DATA.events, {
       for (const id of ['dekuG', 'nouG', 'bouG']) G.faceNpc(id, lay.ring[id][2]);
       await wait(40); // 囲んで こちらを 向いた 状態を 見せてから 会話
       const S = Game.S, cfg = DATA.ch1.dnb;
+      let won = true, exp = 0, gold = 0, xm = 1, xsrc = '', aborted = false;
+      const retry = async fn => { // R4: 保存に 失敗したら 変更前へ もどし、再試行を えらべる（戻した ときは false）
+        for (;;) {
+          const r = G.txn(fn); if (r.ok) return true;
+          if (r.why !== 'save') return false;
+          await Txn.failMsg(G); await G.say(['もういちど ためしますか？'], { keep: true });
+          if (await G.choose(['はい', 'いいえ'], { x: 112, y: 100 }) !== 0) return false;
+        }
+      };
+      if (resume) { // 中間保存から 再開: 戦闘・報酬は くりかえさない。勝敗に 応じた 事後台詞の 先頭から
+        const d = ST().dnb; won = !!d.won; exp = d.exp | 0; gold = d.gold | 0; [xm, xsrc] = Cheat.expInfo();
+      } else {
       await G.say(['（受付を離れようとすると、', '3人の冒険者に囲まれた）']);
       await G.say(['デク「おい、ガキ！', 'ここがどこだか', '分かってんのか？」']);
       await G.say(['ノウ「新人のくせに、', 'エレナさんと楽しそうに', '話しやがって」']);
       await G.say(['ボウ「ギルドカードを置いて、', 'とっとと家に帰りな」']);
       await G.say(['{name}「悪いが、そういうわけには', 'いかないな」']);
-      let won = true;
       for (const id of cfg.list) {
         const r = await G.battle(id, { noRun: true, event: true });
         if (r !== 'win') { won = false; break; }
       }
       await wait(36); // 戦闘前の 包囲配置の まま マップへ 戻っている
-      // 結果を 1度に 書いて すぐ 保存（中断・再読込で 二重に もらえない）
-      let exp = 0, gold = 0, xm = 1, xsrc = '';
+      // v25-07 R1: 戦闘結果・報酬（全勝時のみ）・HP/MP 回復を 1回の 中間保存に まとめる（step6・完了は まだ）。保存成功後にだけ 報酬を 見せる
       if (won) {
         const gb = DATA.monsters[cfg.expOf]; [xm, xsrc] = Cheat.expInfo();
         const per = Math.floor(gb.exp * (gb.ch ? DATA.ch1.expMul : 1) * xm); // battle.js の 戦闘EXPと 同じ 式
         exp = per * cfg.list.length; gold = cfg.gold;
-        S.exp += exp; G.addGold(gold);
       }
-      G.setFlag('c1_dnb', won ? 'win' : 'lose'); ST().dnb = { won, exp, gold };
-      S.hp = P.maxhp(); S.mp = P.maxmp();
-      C1.step(6); G.saveAuto();
+      const okMid = await retry(() => {
+        const lvs = []; // レベルアップは 中間保存の 時点で 確定（ロード時の EXP 補正で 取りこぼさない）。演出は あとで 見せる
+        if (won) {
+          S.exp += exp; G.addGold(gold);
+          const L = DATA.levels;
+          while (S.lv < P.maxLv() && L[S.lv + 1] && S.exp >= L[S.lv + 1].exp) { S.lv++; lvs.push({ lv: S.lv, pt: Cheat.grantPoints() | 0 }); }
+        }
+        G.setFlag('c1_dnb', won ? 'win' : 'lose'); ST().dnb = { won, exp, gold, mid: true, lvs };
+        S.hp = P.maxhp(); S.mp = P.maxmp(); return { ok: true };
+      });
+      if (!okMid) aborted = true; // 保存できず 取り消し: 報酬なし・フラグなし（三連戦は もう一度）
+      }
+      if (!aborted) {
       if (won) {
         G.sfx('fanfare');
         await G.say([`けいけんち ${exp}ポイントと`, `${gold}ゴールドを てにいれた！`].concat(xm > 1 ? [Cheat.is('growth') && xsrc === Cheat.def().name ? `（超成長の おんけい ×${xm}）` : `（${xsrc} ×${xm}）`] : []));
-        await G.levelUpField();
+        for (const u of ((ST().dnb && ST().dnb.lvs) || [])) { // 確定ずみの レベルアップを 演出だけ 再生
+          G.sfx('level'); await G.say([`{name}は レベル${u.lv}に あがった！`]);
+          for (const k in DATA.spells) if (DATA.spells[k].lv === u.lv) await G.say([`${DATA.spells[k].name}の じゅもんを おぼえた！`]);
+          if (u.pt) await G.say([`ふりわけポイント +${u.pt}`]);
+        }
         await G.say(['デク「くそっ……このガキ、', 'なんて強さだ！」']);
         await G.say(['ボウ「このままじゃ', '済まさねえからな！」']);
       }
@@ -646,6 +672,7 @@ Object.assign(DATA.events, {
       await G.say(['{name}「ああ、忠告ありがとう。', '気を付けるよ」']);
       await G.say(['（見た目は15歳、中身は50歳。', '若い頃の自分を', '見ているような気がした）']);
       await G.say(['ゼノ「……へっ。受付で', 'エレナが呼んでたぜ」']);
+      }
       await G.walkNpcs([{ id: 'zeno', path: lay.zenoBack }]);
       await G.walkTo('zeno', lay.zenoHome[0], lay.zenoHome[1]);
       G.resetNpcFacing('zeno');
@@ -657,7 +684,8 @@ Object.assign(DATA.events, {
         G.resetNpcFacing(id);
       }
       await wait(8);
-      S.hp = P.maxhp(); S.mp = P.maxmp(); G.saveAuto(); // イベント終了時: レベルアップ後も 最大値
+      // 全員 帰還後の 完了保存（step6・レベルアップ後も HP/MP 最大）。成功後に 操作解除。失敗は 再試行／中間状態から 再開できる
+      if (!aborted) await retry(() => { S.hp = P.maxhp(); S.mp = P.maxmp(); if (ST().dnb) ST().dnb.mid = false; C1.step(6); return { ok: true }; });
     } finally {
       for (const d of ['up', 'down', 'left', 'right']) Input.release(d);
       C1._dnbRun = false; C1.dnbLock = false;

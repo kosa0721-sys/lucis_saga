@@ -271,15 +271,15 @@ const AffixUI = {
   async preview(G, u, m) {
     const r = DATA.affixRecipes[m], a = Affix.pick(m, Unit.baseOf(u)), cur = Affix.of(u), stat = Affix.previewStat(u, a), back = Affix.depOf(cur);
     const pp = panel(() => {
-      drawWin(0, 0, W, 94);
-      drawText('プレビュー', 8, 4); drawText('せいこう100%', 152 - textW('せいこう100%'), 4, 2);
+      drawWin(0, 0, W, 96);
+      drawText('プレビュー', 8, 5); drawText('せいこう100%', 152 - textW('せいこう100%'), 5, 2);
       drawText(Cheat.unitName(u), 8, 15);
-      drawText('いま：' + Affix.label(cur), 8, 26, cur ? 3 : 2);
-      drawText('あと：' + Affix.label(a), 8, 37);
-      drawText(Affix.desc(a), 8, 48, 2);
-      if (stat) drawText(stat, 8, 59);
-      drawText(`ひつよう：${DATA.materials[m].name}×${r.need} ${r.gold}G`, 8, 70);
-      drawText(Object.keys(back).length ? 'もどる：' + this.matsText(back) : 'そうび・きょうかちは のこる', 8, 81, 2);
+      drawText('いま：' + Affix.label(cur), 8, 25, cur ? 3 : 2);
+      drawText('あと：' + Affix.label(a), 8, 35);
+      drawText(Affix.desc(a), 8, 45, 2);
+      if (stat) drawText(stat, 8, 55);
+      drawText(`ひつよう：${DATA.materials[m].name}×${r.need} ${r.gold}G`, 8, 67);
+      drawText(Object.keys(back).length ? 'もどる：' + this.matsText(back) : 'そうび・きょうかちは のこる', 8, 79, 2);
     });
     if (cur) await G.say(Object.keys(back).length ? ['（いまの こうかは うわがき。', 'きしょうな そざいは もどる）'] : ['（いまの こうかは', 'うわがき される）']);
     await G.say(this.askLines(Affix.label(a) + 'を', 'つけますか？'), { keep: true });
@@ -299,20 +299,22 @@ const AffixUI = {
   },
   // v25-07: こうかを はずす（解除費 0G・G返却なし。希少素材は 実投入数を 全数返却・通常素材は もどらない）
   async removeFlow(G) {
+    const uf = Game.S.cheat.unlockFlags;
+    if (!uf.rareHint) { await G.say(['ガルド「めずらしい そざいは', 'こうかを はずせば', 'てばなさずに すむぞ。」']); uf.rareHint = true; } // LUMEN #xuwvrj: 解除案内で 1回
     for (;;) {
       if (!this.candidates(o => Affix.of(o.u)).length) { await G.say(['こうかの ついた そうびが ない。']); return; }
       const u = await this.pickEquip('どれの こうかを はずす？', o => Affix.of(o.u)); if (!u) return;
       const a = Affix.of(u), back = Affix.depOf(a), stat = Affix.previewStat(u, null);
       const pp = panel(() => {
-        drawWin(0, 0, W, 94);
-        drawText('こうかを はずす', 8, 4); drawText('0G', 152 - textW('0G'), 4, 2);
+        drawWin(0, 0, W, 96);
+        drawText('こうかを はずす', 8, 5); drawText('0G', 152 - textW('0G'), 5, 2);
         drawText(Cheat.unitName(u), 8, 15);
-        drawText('いま：' + Affix.label(a), 8, 26);
-        drawText('あと：' + Affix.label(null), 8, 37, 2);
-        drawText('もどる：' + this.matsText(back), 8, 48);
-        if (stat) drawText(stat, 8, 59);
-        drawText('ふつうの そざいは もどらない', 8, 70, 2);
-        drawText('そうび・きょうかちは のこる', 8, 81, 2);
+        drawText('いま：' + Affix.label(a), 8, 25);
+        drawText('あと：' + Affix.label(null), 8, 35, 2);
+        drawText('もどる：' + this.matsText(back), 8, 45);
+        if (stat) drawText(stat, 8, 55);
+        drawText('ふつうの そざいは もどらない', 8, 67, 2);
+        drawText('そうびを はずすだけでは もどらない', 8, 79, 2);
       });
       await G.say(this.askLines(Affix.label(a) + 'を', 'はずしますか？'), { keep: true });
       if (await G.choose(['はい', 'いいえ'], { x: 112, y: 100 }) !== 0) { UI.remove(pp); continue; }

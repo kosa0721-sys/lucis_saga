@@ -168,7 +168,7 @@ async function saveErrNotice() {
 }
 // v25-07 R4: 経済取引（付与・解除・素材購入・てっこうせき）の 原子保存。fn() で 変更 → 保存 → 失敗なら 変更前に もどして false
 const Txn = {
-  KEYS: ['gold', 'inv', 'eq', 'eqU', 'uidNext', 'cheat', 'hp', 'mp', 'flags'],
+  KEYS: ['gold', 'inv', 'eq', 'eqU', 'uidNext', 'cheat', 'hp', 'mp', 'flags', 'exp', 'lv', 'story'],
   snap() { const S = Game.S, o = {}; for (const k of this.KEYS) o[k] = S[k] === undefined ? undefined : JSON.parse(JSON.stringify(S[k])); return o; },
   // 参照を たもったまま もとに もどす（Game.S.cheat などを にぎっている コードが 古い オブジェクトを さわらないように）
   restore(o) {
