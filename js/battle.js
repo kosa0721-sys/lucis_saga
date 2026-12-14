@@ -81,6 +81,31 @@ const Battle = {
   // 会心: 防御を むしして ATK×(0.9〜1.1)
   dmgCrit(atk, mul = 1) { return Math.max(1, Math.floor(Math.max(1, atk) * (0.9 + rnd() * 0.2) * mul)); },
   patk() { return Math.floor(P.atk() * (this.B && this.B.buff > 0 ? (this.B.buffMul || 1) : 1)); },
+  // 敵の ぼうぎょ（物理）: ぼうぎょ中 ×2・特殊効果 防御破壊（3ターン 20%ダウン）・貫通（20%むし）。効果が なければ 従来と おなじ 値
+  edef() {
+    const B = this.B; let d = B.m.def * (B.guard ? 2 : 1);
+    if (B.defBreak > 0) d *= 1 - DATA.affixEffects.armorBreak.down;
+    const pi = Affix.sum('pierce'); if (pi > 0) d *= 1 - pi;
+    return d;
+  },
+  // たたかう の 1ヒット（mul=双撃などの 倍率）。会心・防御計算は 従来どおり。強打は つうじょうこうげきの ダメージに かける
+  async normalHit(mul = 1) {
+    const B = this.B; let d;
+    if (rnd() < P.critRate()) { Audio8.sfx('crit'); await this.log('かいしんの いちげき！', 6); d = this.dmgCrit(this.patk()); }
+    else d = this.dmgPhys(this.patk(), this.edef());
+    const pw = Affix.sum('power'); if (mul !== 1 || pw > 0) d = Math.max(1, Math.floor(d * mul * (1 + pw)));
+    if (d <= 0) { await this.log(`ミス！ ${B.m.name}に ダメージを あたえられない！`); return; }
+    await this.hitEnemy(d);
+    await this.log(`${B.m.name}に ${d}ポイントの ダメージ！`);
+  },
+  // 武器の 特殊効果（たたかう 1回に 1度だけ）。追撃の ヒットからは ここを よばない＝追加攻撃が 追加攻撃を よぶ 再帰は おきない
+  async weaponAfter() {
+    const B = this.B, E = DATA.affixEffects;
+    if (B.hp > 0 && Affix.has('poisonHit') && !B.epoison && rnd() < Affix.sum('poisonHit')) { B.epoison = true; Audio8.sfx('poison'); await this.log(`${B.m.name}は どくに おかされた！`); }
+    if (B.hp > 0 && Affix.has('armorBreak') && rnd() < E.armorBreak.v) { B.defBreak = E.armorBreak.turns; await this.log(`${B.m.name}の ぼうぎょが さがった！`, 8); }
+    if (B.hp > 0 && Affix.has('magicBlade')) { const d = Math.max(1, Math.floor(P.mag() * Affix.sum('magicBlade'))); Audio8.sfx('magic'); await this.log('まほうけんが はつどう！', 6); await this.hitEnemy(d); await this.log(`${B.m.name}に ${d}ポイントの ダメージ！`); }
+    if (B.hp > 0 && Affix.has('pursuit') && rnd() < Affix.sum('pursuit')) { B.pursuits = (B.pursuits || 0) + 1; await this.log('ついげき！', 6); await this.normalHit(1); }
+  },
   async hitEnemy(d) {
     const B = this.B; B.hp = Math.max(0, B.hp - d); Audio8.sfx('hit'); B.eshake = 12; B.eshakeMax = Math.max(B.eshakeMax || 0, 12); await wait(14);
   },
@@ -106,18 +131,20 @@ const Battle = {
       const sk = cmd.type === 'skill' && DATA.predSkills[cmd.id], rate = Cheat.hpDrainRate(sk && sk.type === 'drain' ? DATA.cheatCaps.drainRate : 0);
       const v = Math.floor(dealt * rate), b = S.hp; if (v > 0 && S.hp > 0) { S.hp = Math.min(P.maxhp(), S.hp + v); if (S.hp > b) { S.cheat.counters.predHp += S.hp - b; await this.log(`せいめいを ${S.hp - b} すいとった！`, 8); } }
     }
+    // 特殊効果 生命吸収（武器・たたかう のみ）: 1行動の 実ダメージから 1回。捕食者の 吸収と あわせて 共通上限15%。イベント戦（人間）では 発動しない
+    if (dealt > 0 && cmd.type === 'attack' && !B.event && !B.m.human && Affix.has('drain')) {
+      const rate = Math.max(0, Math.min(DATA.cheatCaps.drainRate - Cheat.hpDrainRate(), Affix.sum('drain')));
+      const v = Math.floor(dealt * rate), b = S.hp; if (v > 0 && S.hp > 0) { S.hp = Math.min(P.maxhp(), S.hp + v); if (S.hp > b) await this.log(`HPを ${S.hp - b} すいとった！`, 8); }
+    }
   },
   async playerAct0(cmd) {
     const B = this.B, S = Game.S;
     if (cmd.type === 'attack') {
       await this.log(`{name}の こうげき！`, 6);
       if (rnd() < 1 / 32) { await this.log(`${B.m.name}は ひらりと みをかわした！`); return; }
-      let d;
-      if (rnd() < P.critRate()) { Audio8.sfx('crit'); await this.log('かいしんの いちげき！', 6); d = this.dmgCrit(this.patk()); }
-      else d = this.dmgPhys(this.patk(), B.m.def * (B.guard ? 2 : 1));
-      if (d <= 0) { await this.log(`ミス！ ${B.m.name}に ダメージを あたえられない！`); return; }
-      await this.hitEnemy(d);
-      await this.log(`${B.m.name}に ${d}ポイントの ダメージ！`);
+      if (Affix.has('twin')) { const tw = DATA.affixEffects.twin; for (let n = 0; n < tw.hits && B.hp > 0; n++) await this.normalHit(tw.v); } // 双撃: 70%×2回
+      else await this.normalHit(1);
+      await this.weaponAfter();
     } else if (cmd.type === 'spell') {
       const sp = DATA.spells[cmd.id]; S.mp -= sp.mp;
       Audio8.sfx('magic');
@@ -144,7 +171,7 @@ const Battle = {
     S.mp -= k.mp; Audio8.sfx('magic');
     await this.log(`{name}の ${k.name}！`, 10);
     const mm = Cheat.masteryMul(id); // 捕食熟練度の 威力倍率（攻撃技の 基礎威力 mul に 1回だけ）
-    const phys = mul => { const d = this.dmgPhys(this.patk(), B.m.def * (B.guard ? 2 : 1)); return d > 0 ? Math.max(1, Math.floor(d * mul * mm)) : 0; };
+    const phys = mul => { const d = this.dmgPhys(this.patk(), this.edef()); return d > 0 ? Math.max(1, Math.floor(d * mul * mm)) : 0; };
     const hit = async d => { if (d <= 0) { await this.log(`ミス！ ${B.m.name}に ダメージを あたえられない！`); return 0; } const real = Math.min(d, B.hp); await this.hitEnemy(d); await this.log(`${B.m.name}に ${d}ポイントの ダメージ！`); return real; };
     if (k.type === 'heal') {
       const v = Math.floor(P.maxhp() * k.rate + P.mag() * k.magMul), b = S.hp; S.hp = Math.min(P.maxhp(), S.hp + v); Audio8.sfx('heal');
@@ -201,6 +228,7 @@ const Battle = {
       await this.log(`${m.name}は ${act.msg}`, 8);
       if (P.acc() === 'poisonguard') await this.log('どくよけのおまもりが {name}を まもった！');
       else if (S.poison) await attack();
+      else if (Affix.has('poisonRes') && rnd() < Affix.sum('poisonRes')) await this.log('{name}は どくを ふせいだ！'); // 特殊効果 毒耐性
       else { S.poison = true; Audio8.sfx('poison'); await this.log('{name}は どくに おかされた！'); }
     } else if (act.type === 'guard') { B.guard = true; await this.log(`${m.name}は ${act.msg}`); }
   },
@@ -240,9 +268,11 @@ const Battle = {
       B.defend = false;
       if (B.buff > 0) { B.buff--; if (!B.buff) await this.log('こうげきりょくが もとに もどった。', 10); }
       if (B.wall > 0) { B.wall--; if (!B.wall) await this.log('てっぺきの かまえが とけた。', 10); }
+      if (B.defBreak > 0) { B.defBreak--; if (!B.defBreak) await this.log(`${m.name}の ぼうぎょが もとに もどった。`, 10); }
       if (B.epoison && B.hp > 0) { const d = Math.max(1, Math.floor(m.hp * DATA.predSkills.spore.tick)); await this.hitEnemy(d); await this.log(`どくで ${m.name}に ${d}ポイントの ダメージ！`, 10); if (B.hp <= 0) return this.win(); }
       if (S.poison && S.hp > 0) { const d = rint(1, 3); S.hp = Math.max(1, S.hp - d); Audio8.sfx('poison'); await this.log(`どくで {name}は ${d}ポイントの ダメージ！`, 10); }
       if (P.acc() === 'regen' && S.hp > 0 && S.hp < P.maxhp()) { S.hp = Math.min(P.maxhp(), S.hp + 2); }
+      if (Affix.has('regen') && S.hp > 0 && S.hp < P.maxhp()) { const b = S.hp; S.hp = Math.min(P.maxhp(), S.hp + Math.max(1, Math.floor(P.maxhp() * Affix.sum('regen')))); await this.log(`じこさいせいで HPが ${S.hp - b} かいふく`, 8); }
     }
   },
   async win() {
@@ -271,6 +301,8 @@ const Battle = {
         else await this.log('しかし もちものが いっぱいだ……', 16);
       }
     }
+    // 特殊効果 戦闘回復（防具）: 正規の 魔物戦の 勝利時に 1回
+    if (Affix.has('winHeal') && S.hp > 0 && S.hp < P.maxhp()) { const b = S.hp; S.hp = Math.min(P.maxhp(), S.hp + Math.max(1, Math.floor(P.maxhp() * Affix.sum('winHeal')))); Audio8.sfx('heal'); await this.log(`せんとうかいふくで HPが ${S.hp - b} かいふく`, 10); }
     // 神匠: まものの そざい
     for (const k of Cheat.dropMats(B.id)) await this.log(`${DATA.materials[k].name}を てにいれた！`, 10);
     // 捕食者（強化 v1.0）: 1撃破 1判定。成功で 熟練度＋永久吸収＋（未習得なら）わざ／パッシブ

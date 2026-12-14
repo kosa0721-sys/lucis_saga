@@ -12,6 +12,8 @@ const Game = {
 
 // ---------- ステータス計算 ----------
 function maxLvOf(s) { return Math.min(DATA.maxLevel, DATA.normalMaxLevel); } // 全恩恵 共通 Lv999（growth_system_design v2）
+// 特殊効果（ガルドの 付与）の 合計値。効果が なければ 0（このとき 下の 計算は 従来と おなじ 値）
+const AF = (k, s) => (typeof Affix !== 'undefined' ? Affix.sum(k, s) : 0);
 const P = {
   base() { return DATA.levels[Game.S.lv]; },
   // 基本値 + 恩恵の 振りわけ（allocated）＝ 装備・バフ・捕食補正前の 基礎値
@@ -19,19 +21,19 @@ const P = {
   // ＋ 捕食者の 永久吸収（有効値 = min(蓄積, 基礎値)・捕食者強化 v1.0）
   stat(k) { const r = this.statRaw(k); return r + Cheat.predEff(k, r); },
   maxLv() { return maxLvOf(Game.S); },
-  maxhp() { return this.stat('hp'); }, maxmp() { return this.stat('mp'); },
+  maxhp() { return Math.floor(this.stat('hp') * (1 + AF('hpUp'))); }, maxmp() { return this.stat('mp'); },
   acc() { const a = Game.S.eq.acc; return a ? DATA.items[a].acc : null; },
   // 毎回 さいけいさん: 基本値（＋ふりわけ）＋ そうび（基本性能×きょうか倍率）。どこにも 足しこまないので 二重加算しない
-  atk() { return this.stat('str') + Cheat.eqVal(Game.S.eq.weapon, 'atk'); },
-  def() { return this.stat('vit') + Cheat.eqVal(Game.S.eq.armor, 'def'); },
-  agi() { return this.stat('agi') + (this.acc() === 'speed' ? 10 : 0); },
-  mag() { return this.stat('mag'); },
+  atk() { return Math.floor((this.stat('str') + Cheat.eqVal(Game.S.eq.weapon, 'atk')) * (1 + AF('might'))); },
+  def() { return Math.floor((this.stat('vit') + Cheat.eqVal(Game.S.eq.armor, 'def')) * (1 + AF('defUp'))); },
+  agi() { return Math.floor((this.stat('agi') + (this.acc() === 'speed' ? 10 : 0)) * (1 + AF('agiUp'))); },
+  mag() { return Math.floor(this.stat('mag') * (1 + AF('magUp'))); },
   luk() { return this.stat('luk'); },
   // まりょく: じゅもんの 威力・回復量に 1ポイント = +1%（Lv1 で +3%）
   spellMul() { return 1 + this.mag() / 100; },
   // こううん: 会心・回避・ドロップに すこしだけ
-  critRate() { return Math.min(1 / 8, 1 / 24 + this.luk() * 0.0005); },
-  evadeRate() { return Math.min(1 / 10, 1 / 24 + this.luk() * 0.0003); },
+  critRate() { return Math.min(DATA.cheatCaps.critMax, Math.min(1 / 8, 1 / 24 + this.luk() * 0.0005) + AF('critUp')); }, // 会心撃は 共通上限 critMax(50%) まで
+  evadeRate() { return Math.min(1 / 10, 1 / 24 + this.luk() * 0.0003) + AF('evadeUp'); },
   dropMul() { return 1 + Math.min(1, this.luk() / 200); },
   spells() { return Object.keys(DATA.spells).filter(k => DATA.spells[k].lv <= Game.S.lv); },
 };
@@ -58,8 +60,11 @@ const SLOT_NAME = { weapon: 'ぶき', armor: 'ぼうぐ', acc: 'どうぐ' };
 function equip(id) { // バッグから装備（いまの装備はバッグへ）
   const slot = SLOT_OF[DATA.items[id].kind]; const old = Game.S.eq[slot];
   Bag.remove(id); Game.S.eq[slot] = id; if (old) Bag.add(old);
+  clampHpMp();
 }
-function unequip(slot) { const old = Game.S.eq[slot]; if (!old) return false; if (Bag.full()) return false; Game.S.eq[slot] = null; Bag.add(old); return true; }
+// そうびを かえて 最大HP（特殊効果 生命増幅）が へったら いまの HP・MP を 上限に おさめる
+function clampHpMp() { const S = Game.S; S.hp = Math.min(S.hp, P.maxhp()); S.mp = Math.min(S.mp, P.maxmp()); }
+function unequip(slot) { const old = Game.S.eq[slot]; if (!old) return false; if (Bag.full()) return false; Game.S.eq[slot] = null; Bag.add(old); clampHpMp(); return true; }
 
 // ---------- G: データ（会話・イベント）から使う API ----------
 const G = {
@@ -122,7 +127,9 @@ function newCheatState() {
     // 段階2: ptLv=ふりわけポイントを 付与ずみの レベル / mats=神匠の そざい / enh=そうびごとの きょうか値 / enhancedKinds=きょうかした そうびの しゅるい
     ptLv: 1, mats: {}, enh: {}, enhancedKinds: [], enhSteps: 0, enhPeak: {},
     // v5 捕食者強化: predCount=種別ごとの 捕食成功回数（熟練度・永久吸収の 共通カウンタ）/ predGuar=初回保証を つかった 種別
-    predCount: {}, predGuar: [] };
+    predCount: {}, predGuar: [],
+    // 特殊効果付与（第1章 先行試作）: affix=そうびIDごとの 効果 {e:効果ID, t:段階, m:素材ID}（1わく）/ eqNames=そうびの なまえ（表示だけ）
+    affix: {}, eqNames: {} };
 }
 function newStory() { return { ch: 1, step: 0, rank: null, q: {}, qBase: {}, got: {}, herbPicked: 0, herbSpots: [], oreSpots: [], slimeKills: 0, wave: 0, lastTown: 'leaf' }; }
 // セーブの形を 最新版に そろえる（古い版・こわれた値・消えたID があっても 止まらない）
@@ -185,7 +192,7 @@ function migrateSave(raw) {
   // 経験値は 今の レベルの 範囲に おさめる（旧 v1〜v3 の 表から 移行しても レベルが 上下しない）
   { const lo = DATA.levels[s.lv].exp, hi = s.lv < DATA.maxLevel ? DATA.levels[s.lv + 1].exp - 1 : lo; s.exp = Math.max(lo, Math.min(hi, s.exp)); }
   const L = DATA.levels[s.lv], al = s.cheat.allocated;
-  { const rh = L.hp + al.hp, rm = L.mp + al.mp; s.hp = Math.min(s.hp, rh + Cheat.predEff('hp', rh, s)); s.mp = Math.min(s.mp, rm + Cheat.predEff('mp', rm, s)); }
+  { const rh = L.hp + al.hp, rm = L.mp + al.mp; s.hp = Math.min(s.hp, Math.floor((rh + Cheat.predEff('hp', rh, s)) * (1 + AF('hpUp', s)))); s.mp = Math.min(s.mp, rm + Cheat.predEff('mp', rm, s)); }
   // --- 場所（消えたマップ・範囲外・かべの中 → はじまりのむら）
   const m = DATA.maps[s.map]; let x = num(s.x, -1, -1), y = num(s.y, -1, -1);
   // 新しく 置いた 家具の 上で 保存された 旧セーブ だけ: 同じ マップの いちばん 近い 安全な 床へ（ほかの 保存内容は そのまま）
@@ -676,26 +683,28 @@ async function itemMenuField() {
 }
 async function equipMenu() {
   const S = Game.S, slots = ['weapon', 'armor', 'acc'];
-  let sel = 0, desc = '';
+  let sel = 0, desc = '', afx = '';
+  const af = id => (id && typeof Affix !== 'undefined' && Affix.of(id) ? Affix.appraise(Affix.of(id)) : '');
   const info = panel(() => {
     drawWin(0, 64, W, 80);
     drawText('こうげき ' + P.atk(), 8, 72); drawText('ぼうぎょ ' + P.def(), 8, 84); drawText('すばやさ ' + P.agi(), 8, 96);
     const a = P.acc(); drawText('こうか：' + (a ? DATA.accEffects[a] : 'なし'), 8, 108);
-    if (desc) drawText(desc, 8, 126, 2);
+    if (afx) drawText(afx, 8, 117); // 鑑定（特殊効果の テンプレート文）
+    if (desc) drawText(desc, 8, 128, 2);
   });
   for (;;) {
     const items = slots.map(s => ({ label: SLOT_NAME[s] + '：' + (S.eq[s] ? Cheat.itemName(S.eq[s]) : 'なし') }));
-    const i = await menu({ items, x: 0, y: 0, w: W, title: 'そうび（3つまで）', sel, onMove: k => { desc = S.eq[slots[k]] ? DATA.items[S.eq[slots[k]]].desc : ''; } });
+    const i = await menu({ items, x: 0, y: 0, w: W, title: 'そうび（3つまで）', sel, onMove: k => { desc = S.eq[slots[k]] ? DATA.items[S.eq[slots[k]]].desc : ''; afx = af(S.eq[slots[k]]); } });
     if (i < 0) break; sel = i;
     const slot = slots[i];
     const cands = invItems(it => it.kind === slot);
     const opts = cands.map(o => ({ label: Cheat.itemName(o.e.id) }));
     opts.push({ label: 'はずす', disabled: !S.eq[slot] });
-    const c = await menu({ items: opts, x: 24, y: 24, w: 128, maxRows: 6, onMove: k => { desc = k < cands.length ? DATA.items[cands[k].e.id].desc : ''; } });
+    const c = await menu({ items: opts, x: 24, y: 24, w: 128, maxRows: 6, onMove: k => { desc = k < cands.length ? DATA.items[cands[k].e.id].desc : ''; afx = k < cands.length ? af(cands[k].e.id) : ''; } });
     if (c < 0) continue;
     if (c < cands.length) { equip(cands[c].e.id); Audio8.sfx('ok'); }
     else if (!unequip(slot)) await say(['もちものが いっぱいで', 'はずせない。']);
-    desc = S.eq[slot] ? DATA.items[S.eq[slot]].desc : '';
+    desc = S.eq[slot] ? DATA.items[S.eq[slot]].desc : ''; afx = af(S.eq[slot]);
   }
   UI.remove(info);
 }

@@ -92,12 +92,13 @@ DATA.materials = {
   ore:    { name: 'てっこうせき' },
   slimeC: { name: 'スライム核',   from: 'slime' },  ratC:  { name: '巨鼠の爪',   from: 'rat' },
   batF:   { name: '吸血牙',       from: 'bat' },    spore: { name: '猛毒胞子',   from: 'shroom' },
-  gobF:   { name: 'ゴブリンの牙', from: 'goblin' }, bone:  { name: '不死の骨',   from: 'skel' },
+  gobF:   { name: 'ゴブの牙',     from: 'goblin' }, bone:  { name: '不死の骨',   from: 'skel' },
   manaC:  { name: '魔力結晶',     from: 'mage' },   hardS: { name: '硬質魔石',   from: 'golem' },
   soul:   { name: '神竜の魂',     from: 'dragon' },
   boarT:  { name: 'イノシシの牙', from: 'boar' },   wolfF: { name: 'ウルフの毛皮', from: 'wolf' },
-  phantom:{ name: '幻影の核',     from: 'mirage' }, hobH:  { name: '鬼の角',       from: 'hob' },
-  leadB:  { name: '統率の徽章',   from: 'leader' },
+  phantom:{ name: '幻影の核',     from: 'mirage' }, hobH:  { name: 'ゴブの角',     from: 'hob' },
+  leadB:  { name: 'ゴブの大角',   from: 'leader' }, // 旧名: ゴブリンの牙・鬼の角・統率の徽章（内部ID gobF / hobH / leadB と セーブは そのまま。#yh6lnp）
+  // 「統率の象徴」は 将来の ユニーク魔物 専用の 名前として 予約（今回は 実装しない）。ゴブの王角（ゴブリンキング）も 今回は 追加しない
 };
 DATA.matDrop = { own: 0.5, ore: 0.5 }; // まものごとの そざい / てっこうせき の ドロップ率
 // きょうか: +1ごとに 基本性能 +10%（+5=1.5ばい, +10=2.0ばい）。せいこう率 100%。
@@ -147,6 +148,7 @@ const Cheat = {
     if (this.is('growth')) c.push([this.eff('expMul') || 1, this.def().name]);
     if (this.is('predator')) for (const k of this.st().learnedPassives || []) { const p = DATA.predPassives[k]; if (p && p.expMul) c.push([p.expMul, p.name]); }
     if (typeof P !== 'undefined' && P.acc() === 'exp15') c.push([1.5, DATA.items.ring.name]);
+    if (typeof Affix !== 'undefined') for (const a of Affix.equipped()) if (a.e === 'expBoost') c.push([Affix.value(a), DATA.affixEffects.expBoost.name]); // 特殊効果「成長促進」も 候補の 1つ（かさならない）
     return c.reduce((a, b) => (b[0] > a[0] ? b : a));
   },
   expMul() { return this.expInfo()[0]; },
@@ -225,7 +227,7 @@ const Cheat = {
   // 基本性能 × きょうか倍率（基本性能だけに かける・切りすて）。enh>=1 かつ base>0 なら 1段階ごとに 最低+1 は 必ず あがる
   eqMul(base, n) { return n <= 0 || base <= 0 ? base : Math.max(base + n, Math.floor(base * (1 + n * DATA.enh.mulPer))); },
   eqVal(id, key) { if (!id) return 0; return this.eqMul(DATA.items[id][key] || 0, this.enhOf(id)); },
-  itemName(id) { const n = this.enhOf(id); return DATA.items[id].name + (n ? '+' + n : ''); },
+  itemName(id) { const n = this.enhOf(id), nm = typeof Affix !== 'undefined' && Affix.nameOf(id); return (nm || DATA.items[id].name) + (n ? '+' + n : ''); }, // nm: ガルドで つけた なまえ（表示だけ）
   mat(k) { return this.st().mats[k] || 0; },
   addMat(k, n = 1) { const m = this.st().mats; m[k] = Math.min(999, (m[k] || 0) + n); },
   monMats() { return Object.keys(DATA.materials).filter(k => k !== 'ore' && this.mat(k) > 0).sort((a, b) => this.mat(b) - this.mat(a)); },
@@ -304,6 +306,8 @@ const Cheat = {
     for (const k in c.enh) if ((c.enhPeak[k] || 0) < c.enh[k]) c.enhPeak[k] = c.enh[k];
     const peakSum = Object.values(c.enhPeak).reduce((a, b) => a + b, 0);
     c.enhSteps = Math.max(num(c.enhSteps, 0), peakSum);
+    // 特殊効果付与（affix / eqNames）: v5 の まま 追加。旧セーブは 空から
+    if (typeof Affix !== 'undefined') Affix.normalize(c);
     return c;
   },
 };

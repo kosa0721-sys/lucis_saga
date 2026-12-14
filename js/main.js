@@ -144,41 +144,49 @@ async function continueGame() {
 // ---------- なまえ入力 ----------
 const NameEntry = {
   rows: ['あいうえおかきくけこ', 'さしすせそたちつてと', 'なにぬねのはひふへほ', 'まみむめもやゆよわん', 'らりるれろをゃゅょっ', 'ぁぃぅぇぉ゛゜ー  '],
-  run() {
+  run() { // 主人公の なまえ（5もじ・空なら ゆうしゃ）
     return new Promise(async res => {
-      const st = { name: '', x: 0, y: 0, done: false };
-      const N = 6; // 最終行 = けす / おわり
-      const w = {
-        update(b) {
-          if (!b) return;
-          if (b === 'up') st.y = (st.y + N) % (N + 1); else if (b === 'down') st.y = (st.y + 1) % (N + 1);
-          else if (b === 'left') st.x = (st.x + 9) % 10; else if (b === 'right') st.x = (st.x + 1) % 10;
-          else if (b === 'B') { st.name = [...st.name].slice(0, -1).join(''); Audio8.sfx('cancel'); return; }
-          else if (b === 'start') { st.y = N; st.x = 5; return; }
-          else if (b === 'A') {
-            if (st.y === N) { if (st.x < 5) { st.name = [...st.name].slice(0, -1).join(''); Audio8.sfx('cancel'); } else { Audio8.sfx('ok'); finish(); } return; }
-            const c = NameEntry.rows[st.y][st.x]; if (c === ' ') return;
-            if (c === '゛' || c === '゜') { const arr = [...st.name]; if (!arr.length) return; const last = arr.pop(); const comb = (last + (c === '゛' ? '\u3099' : '\u309A')).normalize('NFC'); if ([...comb].length === 1) { arr.push(comb); st.name = arr.join(''); Audio8.sfx('cursor'); } else Audio8.sfx('bump'); return; }
-            if ([...st.name].length >= 5) { Audio8.sfx('bump'); return; }
-            st.name += c; Audio8.sfx('cursor'); return;
-          } else return;
-          Audio8.sfx('cursor');
-        },
-        draw() {
-          fillScreen(0);
-          drawText('なまえを いれてください', 8, 6);
-          drawWin(40, 16, 80, 22); drawText(st.name, 48, 23);
-          for (let i = [...st.name].length; i < 5; i++) ctx.fillRect(48 + i * 8 + 1, 31, 6, 1);
-          NameEntry.rows.forEach((r, y) => [...r].forEach((c, x) => drawText(c, 12 + x * 14, 46 + y * 13)));
-          drawText('けす', 24, 128); drawText('おわり', 96, 128);
-          if (st.y < N) ctx.drawImage(SPR.cursor, 12 + st.x * 14 - 6, 46 + st.y * 13);
-          else ctx.drawImage(SPR.cursor, st.x < 5 ? 16 : 88, 128);
-        },
-      };
-      const finish = () => { UI.remove(w); res(st.name || 'ゆうしゃ'); };
+      const w = this.widget({}, name => res(name || 'ゆうしゃ'));
       Game.mode = 'name'; UI.push(w);
       await fadeIn();
     });
+  },
+  // そうびの なまえ（ガルドの 特殊効果付与）: 画面モード・フェードは かえない。空で おわれば ''（なまえを つけない）
+  input(o = {}) { return new Promise(res => UI.push(this.widget(o, res))); },
+  widget(o, done) {
+    const max = o.max || 5, title = o.title || 'なまえを いれてください';
+    const st = { name: o.init || '', x: 0, y: 0, done: false };
+    const N = 6; // 最終行 = けす / おわり
+    const w = {
+      update(b) {
+        if (!b) return;
+        if (b === 'up') st.y = (st.y + N) % (N + 1); else if (b === 'down') st.y = (st.y + 1) % (N + 1);
+        else if (b === 'left') st.x = (st.x + 9) % 10; else if (b === 'right') st.x = (st.x + 1) % 10;
+        else if (b === 'B') { st.name = [...st.name].slice(0, -1).join(''); Audio8.sfx('cancel'); return; }
+        else if (b === 'start') { st.y = N; st.x = 5; return; }
+        else if (b === 'A') {
+          if (st.y === N) { if (st.x < 5) { st.name = [...st.name].slice(0, -1).join(''); Audio8.sfx('cancel'); } else { Audio8.sfx('ok'); finish(); } return; }
+          const c = NameEntry.rows[st.y][st.x]; if (c === ' ') return;
+          if (c === '゛' || c === '゜') { const arr = [...st.name]; if (!arr.length) return; const last = arr.pop(); const comb = (last + (c === '゛' ? '\u3099' : '\u309A')).normalize('NFC'); if ([...comb].length === 1) { arr.push(comb); st.name = arr.join(''); Audio8.sfx('cursor'); } else Audio8.sfx('bump'); return; }
+          if ([...st.name].length >= max) { Audio8.sfx('bump'); return; }
+          st.name += c; Audio8.sfx('cursor'); return;
+        } else return;
+        Audio8.sfx('cursor');
+      },
+      draw() {
+        fillScreen(0);
+        drawText(title, 8, 6);
+        const bw = Math.max(80, max * 8 + 32), bx = Math.round(80 - bw / 2);
+        drawWin(bx, 16, bw, 22); drawText(st.name, bx + 8, 23);
+        for (let i = [...st.name].length; i < max; i++) ctx.fillRect(bx + 8 + i * 8 + 1, 31, 6, 1);
+        NameEntry.rows.forEach((r, y) => [...r].forEach((c, x) => drawText(c, 12 + x * 14, 46 + y * 13)));
+        drawText('けす', 24, 128); drawText('おわり', 96, 128);
+        if (st.y < N) ctx.drawImage(SPR.cursor, 12 + st.x * 14 - 6, 46 + st.y * 13);
+        else ctx.drawImage(SPR.cursor, st.x < 5 ? 16 : 88, 128);
+      },
+    };
+    const finish = () => { UI.remove(w); done(st.name); };
+    return w;
   },
 };
 // ---------- 転生プロローグ（DATA.introScenes の 4場面 + 女神の恩恵えらび） ----------

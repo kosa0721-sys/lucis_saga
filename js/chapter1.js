@@ -367,6 +367,24 @@ Object.assign(DATA.talks, {
     else if (st >= 4) await G.say(['ガルド「冒険者か。', '自分に合った武器を', '使い込むことだな」']);
     else await G.say(['ガルド「おう、かじやの ガルドだ。', 'ぶきの ことなら なんでも きけ」']);
     if (Cheat.is('godsmith')) {
+      // 特殊効果付与（第1章 先行試作）: 神匠 Lv10 以上で はじめて たずねると 説明イベント → サービス解放（1回だけ）
+      if (Affix.canUnlock() && !Affix.unlocked()) await AffixUI.intro(G);
+      if (Affix.unlocked()) {
+        for (;;) {
+          await G.say(['ガルド「今日は 何の用だ？」'], { keep: true });
+          const c = await G.choose(['とくしゅこうか', 'なまえを つける', 'てっこうせき', 'やめる']);
+          if (c === 0) await AffixUI.service(G);
+          else if (c === 1) await AffixUI.rename(G);
+          else if (c === 2) await this.gardOre(G);
+          else break;
+        }
+        return;
+      }
+      await this.gardOre(G);
+    }
+  },
+  async gardOre(G) {
+    {
       await G.say(['ガルド「ほう……お前、', '不思議な力を持ってるな。', '鉄鉱石なら、1個25Gで譲るぜ」'], { keep: true });
       for (;;) {
         const c = await G.choose(['かう', 'やめる']); if (c !== 0) break;
