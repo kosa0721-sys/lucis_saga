@@ -625,21 +625,13 @@ function fieldDraw() {
     let x = n.x * TS, y = n.y * TS; if (n.moving) { x += (n.tx - n.x) * n.prog; y += (n.ty - n.y) * n.prog; }
     if (n.def.pendingArt && !n.def.spr) return { y, draw: () => {} }; // 承認スプライト待ちの NPC は 絵を かかない（代わりの絵は つかわない）
     // 向き: はなしかけ中(face) → 歩いた向き(dir) → 定義の 初期向き(def.dir: デク・ノウ・ボウの 'up') → 正面
-    const e = { y, draw: () => { const D = SPR['npcd_' + n.def.spr], fr = (D && D[n.face || n.dir || n.def.dir || 'down']) || SPR['npc_' + n.def.spr] || SPR.npc_man, img = fr[n.moving ? ((n.anim >> 2) % 2) : ((Game.frame >> 5) % 2)]; ctx.drawImage(img, x - cx - (img.width - 16) / 2, y - cy - (n.def.big ? 0 : 2) - Math.max(0, img.height - 16)); } }; // 横: 足元中央（幅 16 超の 枠は 左右に 均等に はみ出す）。歩行中は 既存の 歩きコマ
-    if (typeof FS5 !== 'undefined' && FS5.active() && !(n.def.pendingArt && !n.def.spr)) {
-      const hc = FS5.npcChar(n);
-      e.drawLow = c => { const D = SPR['npcd_' + n.def.spr], fr = (D && D[n.face || n.dir || n.def.dir || 'down']) || SPR['npc_' + n.def.spr] || SPR.npc_man, img = fr[n.moving ? ((n.anim >> 2) % 2) : ((Game.frame >> 5) % 2)]; c.drawImage(img, x - cx - (img.width - 16) / 2, y - cy - (n.def.big ? 0 : 2) - Math.max(0, img.height - 16)); };
-      if (hc) { e.hi = hc; e.id = n.def.id; e.dir = n.face || n.dir || n.def.dir || 'down'; e.step = n.moving ? ((n.anim >> 2) % 2) : ((Game.frame >> 5) % 2); e.x = x; e.ey = y; }
-    }
-    return e;
+    return { y, draw: () => { const D = SPR['npcd_' + n.def.spr], fr = (D && D[n.face || n.dir || n.def.dir || 'down']) || SPR['npc_' + n.def.spr] || SPR.npc_man, img = fr[n.moving ? ((n.anim >> 2) % 2) : ((Game.frame >> 5) % 2)]; ctx.drawImage(img, x - cx - (img.width - 16) / 2, y - cy - (n.def.big ? 0 : 2) - Math.max(0, img.height - 16)); } }; // 横: 足元中央（幅 16 超の 枠は 左右に 均等に はみ出す）。歩行中は 既存の 歩きコマ
   });
   // 建物（原画から 切り出した 1枚絵）: とびら行の 下端で 前後を きめる（同じ行の キャラより 手前）
-  for (const b of (m.buildings || [])) { const img = buildingImg(b.spr); if (img.ok) ents.push({ y: b.door[1] * TS + 0.5, draw: () => ctx.drawImage(img, b.x - cx, b.y - cy), drawLow: c => c.drawImage(img, b.x - cx, b.y - cy) }); }
+  for (const b of (m.buildings || [])) { const img = buildingImg(b.spr); if (img.ok) ents.push({ y: b.door[1] * TS + 0.5, draw: () => ctx.drawImage(img, b.x - cx, b.y - cy) }); }
   const hp = Game.p; const hf = SPR.hero[hp.dir][hp.moving ? ((hp.anim >> 2) % 2) : ((Game.frame >> 5) % 2 && Game.mode === 'field' && !UI.active ? 0 : 0)];
-  ents.push({ y: py, draw: () => ctx.drawImage(hf, px - cx - (hf.width - 16) / 2, py - cy - 2 - Math.max(0, hf.height - 16)), drawLow: c => c.drawImage(hf, px - cx - (hf.width - 16) / 2, py - cy - 2 - Math.max(0, hf.height - 16)), hi: (typeof FS5 !== 'undefined' && FS5.active()) ? 'hero' : null, id: 'hero', dir: hp.dir, step: hp.moving ? ((hp.anim >> 2) % 2) : 0, x: px, ey: py });
-  ents.sort((a, b) => a.y - b.y);
-  if (typeof FS5 !== 'undefined' && FS5.active()) { FS5.ents = ents; FS5.cam = { cx, cy, px, py }; } // FIELD-SPRITE-005: 高精細レイヤーが 同じ奥行き順で 描く
-  ents.forEach(e => e.draw());
+  ents.push({ y: py, draw: () => ctx.drawImage(hf, px - cx - (hf.width - 16) / 2, py - cy - 2 - Math.max(0, hf.height - 16)) });
+  ents.sort((a, b) => a.y - b.y).forEach(e => e.draw());
   if (m.dark) drawDark(px - cx + 8, py - cy + 8);
   ctx.restore();
 }
