@@ -340,9 +340,11 @@ function render() {
   else if (Game.mode === 'chend') ChapterEndCG.draw();
   else if (Game.mode === 'name') fillScreen(0);
   else fillScreen(0);
+  if (typeof FS5 !== 'undefined') FS5.beforeUI();
   UI.draw();
   if (toastT > 0) { const w = textW(toastMsg) + 12; drawWin(W - w, 0, w, 16); drawText(toastMsg, W - w + 6, 4); }
   postFx();
+  if (typeof FS5 !== 'undefined') FS5.afterRender();
 }
 
 // ---------- テスト用フック ----------
