@@ -19,7 +19,7 @@ const FS5 = (() => {
   F.init = async () => {
     try {
       await Promise.all(CHARS.flatMap(n => DIRS4.flatMap(d => [0, 1].map(async s => {
-        const im = new Image(); im.src = 'assets/field_sprite_005/' + n + '/' + d + '_' + s + '.png'; await im.decode();
+        const im = new Image(); im.src = 'assets/field_sprite_005/' + n + '/' + d + '_' + s + '.png?v=26'; await im.decode();
         F.img[n + '_' + d + '_' + s] = im;
       }))));
       F.ready = true;
