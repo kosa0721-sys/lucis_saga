@@ -1173,6 +1173,7 @@ function buildN2Gfx() {
   const G = GFX_N2;
   for (const k in G.tiles) SPR['n2_' + k] = gfxRaster(G.tiles[k]).canvas();
   for (const k in G.objs) { SPR['n2o_' + k] = gfxRaster(G.objs[k]).canvas(); SPR['n2c_' + k] = n2Layer(SPR.n2_floor, SPR['n2o_' + k]); } // 家具は 採用床の 上に 合成
+  SPR.n2_wall_solid = (() => { const c = mkCanvas(16, 16), g = c.getContext('2d'); g.fillStyle = PAL[3]; g.fillRect(0, 0, 16, 16); return c; })(); // 内壁の べた塗り #0F380F
   SPR.n2_wellPlaza = n2Layer(SPR.n2_plaza, SPR.n2o_well);                // エルム中央の 井戸 (18,15): 広場の 石だたみの 上
 }
 // 現行タイルに 焼きこまれた 下地（草・床）の ピクセルだけを n2 の 下地に おきかえる（本体の ドットは そのまま）
