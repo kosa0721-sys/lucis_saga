@@ -558,6 +558,15 @@ function camera() {
   if (mh <= H) cy = (mh - H) / 2; else cy = Math.max(0, Math.min(mh - H, cy));
   return { cx: Math.round(cx), cy: Math.round(cy), px, py };
 }
+// 内壁の 描画（見た目だけ。マップ文字・通行・ワープは 変えない）: 各部屋の 背面壁（部屋の いちばん上の 壁の行）の 左右の 端を のぞいた 部分だけ 既存の 壁模様
+const N2_INTERIORS = new Set(['leaf_home', 'leaf_elder', 'leaf_house', 'leaf_shop', 'elm_guild', 'elm_inn', 'elm_weapon', 'elm_armor', 'elm_smith', 'elm_item', 'elm_house', 'elm_house2']);
+function n2Wall(x, y) {
+  if (!N2_INTERIORS.has(Game.mapId)) return SPR.n2_wall;
+  const w = Game.map.rows[0].length;
+  if (y === 0 && x > 0 && x < w - 1) return SPR.n2_wall;
+  if (Game.mapId === 'elm_guild' && y === 4 && x > 0 && x < w - 1) return SPR.n2_wall; // ギルド中央の 仕切り（4行目）は 手前部屋の 背面として 壁模様
+  return SPR.n2_wall_solid || SPR.n2_wall;
+}
 // リーフ村・エルム・12施設の 内装は 新グラフィック n2_*（論理の 文字・通行は そのまま。見た目だけ）
 const N2_MAPS = new Set(['leaf', 'elm', 'leaf_home', 'leaf_elder', 'leaf_house', 'leaf_shop', 'elm_guild', 'elm_inn', 'elm_weapon', 'elm_armor', 'elm_smith', 'elm_item', 'elm_house', 'elm_house2']);
 const N2_FURN = { E: 'fireplace', L: 'table', J: 'chair', O: 'pot', Q: 'bottle', G: 'plant', K: 'cupboard' }; // 今回 追加の 家具（通行不可）
@@ -573,7 +582,7 @@ function n2Tile(c, t, x, y) {
     return n2Swapped(t.spr, 'grass');                                         // 木・立て札・リーフの 井戸 など
   }
   if (c === 'f') return SPR.n2_floor;
-  if (c === 'W') return SPR.n2_wall;
+  if (c === 'W') return n2Wall(x, y);                                        // 内壁: 背面の 中央は 既存の 壁模様、背面の 両端・左右・手前・ギルドの 仕切りは #0F380F の べた塗り
   if (c === 'd') return SPR.n2_floor_exit;                                    // 屋内の 出入口（12室の 出口＋ギルド奥 (8,4)）: 床＋左右 1px の 線
   if (N2_FURN[c]) return SPR['n2c_' + N2_FURN[c]];
   return n2Swapped(t.spr, 'floor');                                           // ベッド・本棚・カウンター・敷物・机 l・金床 Y・掲示板 B
