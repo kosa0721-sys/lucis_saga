@@ -564,6 +564,7 @@ function n2Wall(x, y) {
   if (!N2_INTERIORS.has(Game.mapId)) return SPR.n2_wall;
   const w = Game.map.rows[0].length;
   if (y === 0 && x > 0 && x < w - 1) return SPR.n2_wall;
+  if (Game.mapId === 'elm_guild' && y === 4 && x > 0 && x < w - 1) return SPR.n2_wall; // ギルド中央の 仕切り（4行目）は 手前部屋の 背面として 壁模様
   return SPR.n2_wall_solid || SPR.n2_wall;
 }
 // リーフ村・エルム・12施設の 内装は 新グラフィック n2_*（論理の 文字・通行は そのまま。見た目だけ）
