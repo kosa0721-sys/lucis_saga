@@ -134,7 +134,7 @@ DATA.ch1Rows = {
 "WWWWWWWW",
 "WkffffkW",
 "WOfffffW",
-"WfccccfW",
+"WfcccffW",
 "WffffffW",
 "WffffffW",
 "WWWWdWWW"
@@ -147,7 +147,7 @@ DATA.ch1Rows = {
 "WWWWWWWWdWWWWWWW",
 "WffffffffffffffW",
 "WBfffffffffffffW",
-"WBffffcccccfcccW",
+"WBffffccccffcccW",
 "WffffffffffffffW",
 "WffffffffffffffW",
 "WfJlfffffffflJfW",
@@ -158,7 +158,7 @@ DATA.ch1Rows = {
 "WWWWWWWWWW",
 "WKfffffbbW",
 "WffffffffW",
-"WfccccfffW",
+"WfcccffffW",
 "WfffffffbW",
 "WfffffffGW",
 "WWWWWdWWWW"
@@ -167,7 +167,7 @@ DATA.ch1Rows = {
 "WWWWWWWW",
 "WkffffkW",
 "WffffffW",
-"WfccccfW",
+"WfcccffW",
 "WffffffW",
 "WffffffW",
 "WWWWdWWW"
@@ -176,7 +176,7 @@ DATA.ch1Rows = {
 "WWWWWWWW",
 "WkffffkW",
 "WffffffW",
-"WfccccfW",
+"WfcccffW",
 "WffffffW",
 "WffffffW",
 "WWWWdWWW"
@@ -185,7 +185,7 @@ DATA.ch1Rows = {
 "WWWWWWWWW",
 "WYfffffkW",
 "WfffffffW",
-"WfcccccfW",
+"WffcccffW",
 "WfffffffW",
 "WfffffffW",
 "WWWWdWWWW"
@@ -194,7 +194,7 @@ DATA.ch1Rows = {
 "WWWWWWWW",
 "WkKffQkW",
 "WffffffW",
-"WfccccfW",
+"WfcccffW",
 "WffffffW",
 "WffffffW",
 "WWWWdWWW"

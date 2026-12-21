@@ -620,13 +620,78 @@ function buildingImg(name) {
 }
 function preloadBuildings() { for (const n of ['house', 'guild', 'inn', 'item_shop', 'weapon_shop', 'armor_shop', 'smithy', 'elder_house']) buildingImg(n); }
 preloadBuildings();
+// 透過マップオブジェクト PNG（assets/objects/*.png）と 横長カウンター PNG（assets/counters/counter-{2,3,4}x1.png）
+const OBJ_PNG_NAMES = ['tree', 'well', 'sign', 'chest', 'chestOpen', 'chestCave', 'chestOpenCave', 'herbspot', 'herbspotDone', 'bed', 'table', 'shelf', 'rug', 'anvil', 'boardIn', 'orevein', 'oreveinDone', 'rubble', 'spring'];
+const OBJ_IMG = {};
+function objImg(name) {
+  let im = OBJ_IMG[name];
+  if (!im) { im = OBJ_IMG[name] = new Image(); im.onload = () => { im.ok = true; }; im.onerror = () => { im.ok = false; }; im.src = 'assets/objects/' + name + '.png'; }
+  return im;
+}
+const CTR_IMG = {};
+function counterImg(len) {
+  let im = CTR_IMG[len];
+  if (!im) { im = CTR_IMG[len] = new Image(); im.onload = () => { im.ok = true; }; im.onerror = () => { im.ok = false; }; im.src = 'assets/counters/counter-' + len + 'x1.png'; }
+  return im;
+}
+function preloadMapAssets() {
+  for (const n of OBJ_PNG_NAMES) objImg(n);
+  for (const len of [2, 3, 4]) counterImg(len);
+}
+preloadMapAssets();
+function tileOverlay(c, x, y) {
+  const t = DATA.tiles[c]; if (!t) return null;
+  const m = Game.map, id = Game.mapId;
+  const isN2 = !!(SPR.n2_floor && N2_MAPS.has(id));
+  const isIndoor = isN2 && id !== 'leaf' && id !== 'elm';
+  const grass = isN2 ? SPR.n2_grass : SPR.grass;
+  const floor = isIndoor ? SPR.n2_floor : SPR.floor;
+  if (c === 'c') return [floor, null];
+  if (t.spr === 'tree' || t.spr === 'sign') return [grass, objImg(t.spr)];
+  if (t.spr === 'well') return [(id === 'elm' && n2Plaza(x, y)) ? SPR.n2_pathTown : grass, objImg('well')];
+  if (t.spr === 'chest') {
+    const ch = (m.chests || []).find(k => k.x === x && k.y === y);
+    const opened = !!(ch && Game.S && Game.S.flags && Game.S.flags[ch.flag]);
+    if (m.cave) return [SPR.cfloor, objImg(opened ? 'chestOpenCave' : 'chestCave')];
+    return [isIndoor ? floor : grass, objImg(opened ? 'chestOpen' : 'chest')];
+  }
+  if (t.act === 'herb') {
+    const done = !!(Game.S && Game.S.story && Game.S.story.herbSpots.includes(id + ':' + x + ',' + y));
+    return [grass, objImg(done ? 'herbspotDone' : 'herbspot')];
+  }
+  if (t.act === 'ore') {
+    const done = !!(Game.S && Game.S.story && Game.S.story.oreSpots.includes(id + ':' + x + ',' + y));
+    return [SPR.rock, objImg(done ? 'oreveinDone' : 'orevein')];
+  }
+  if (t.spr === 'rubble') return [SPR.rock, objImg('rubble')];
+  if (t.spr === 'spring') return [SPR.cfloor, objImg('spring')];
+  if (t.spr === 'board') return [floor, objImg('boardIn')];
+  if (t.spr === 'bed' || t.spr === 'table' || t.spr === 'shelf' || t.spr === 'rug' || t.spr === 'anvil') return [floor, objImg(t.spr)];
+  return null;
+}
 function fieldDraw() {
   const { cx, cy, px, py } = camera(), m = Game.map;
   const sx = Game.shake ? ((Game.shake & 4) ? 2 : -2) : 0;
   ctx.save(); ctx.translate(sx, 0);
   fillScreen(m.fill === '#' ? 3 : 0);
   const x0 = Math.floor(cx / TS) - 1, y0 = Math.floor(cy / TS) - 1;
-  for (let ty = y0; ty <= y0 + 11; ty++) for (let tx = x0; tx <= x0 + 12; tx++) ctx.drawImage(tileSprite(tileAt(tx, ty), tx, ty), tx * TS - cx, ty * TS - cy);
+  for (let ty = y0; ty <= y0 + 11; ty++) for (let tx = x0; tx <= x0 + 12; tx++) {
+    const c = tileAt(tx, ty), dx = tx * TS - cx, dy = ty * TS - cy, ly = tileOverlay(c, tx, ty);
+    if (ly) {
+      if (ly[0]) ctx.drawImage(ly[0], dx, dy);
+      if (ly[1] && ly[1].ok) ctx.drawImage(ly[1], dx, dy);
+      else if (ly[1]) ctx.drawImage(tileSprite(c, tx, ty), dx, dy);
+    } else ctx.drawImage(tileSprite(c, tx, ty), dx, dy);
+  }
+  for (let ty = y0; ty <= y0 + 11; ty++) {
+    for (let tx = x0 - 3; tx <= x0 + 12; tx++) {
+      if (tileAt(tx, ty) !== 'c' || tileAt(tx - 1, ty) === 'c') continue;
+      let len = 1; while (tileAt(tx + len, ty) === 'c') len++;
+      const im = (len >= 2 && len <= 4) ? counterImg(len) : null;
+      if (im && im.ok) ctx.drawImage(im, tx * TS - cx, ty * TS - cy);
+      else for (let i = 0; i < len; i++) ctx.drawImage(tileSprite('c', tx + i, ty), (tx + i) * TS - cx, ty * TS - cy);
+    }
+  }
   // 台座の玉
   const ped = m.pedestal; if (ped && Game.S.flags.bossDown && !Bag.has('orb')) ctx.drawImage(SPR.orb, ped.x * TS - cx + 3, ped.y * TS - cy - 1 + ((Game.frame >> 4) % 2));
   // NPC
