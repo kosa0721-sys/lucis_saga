@@ -3,7 +3,9 @@ const V = '?v=30';
 const ASSETS = ['./', './index.html', './style.css' + V, './manifest.json',
   ...['font', 'sprites', 'gfx_approved', 'gfx_n2', 'data', 'cheats', 'affix', 'ch1_maps', 'chapter1', 'cg', 'audio', 'core', 'ui', 'game', 'battle', 'main'].map(n => `./js/${n}.js${V}`),
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-192.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-48.png', './assets/ui_top.webp' + V, './assets/ui_bottom.webp' + V, './assets/ui_corners.png' + V, './assets/title_320.png' + V, './assets/opening/01_overtime_320.png' + V, './assets/opening/02_truck_accident_320.png' + V, './assets/opening/03_goddess_320.png' + V, './assets/opening/04_reincarnation_320.png' + V, './assets/scenes/chapter1_ending_320.png' + V,
-  ...['house', 'guild', 'inn', 'item_shop', 'weapon_shop', 'armor_shop', 'smithy', 'elder_house'].map(n => `./assets/buildings/${n}.png${V}`)];
+  ...['house', 'guild', 'inn', 'item_shop', 'weapon_shop', 'armor_shop', 'smithy', 'elder_house'].map(n => `./assets/buildings/${n}.png${V}`),
+  ...['tree', 'well', 'sign', 'chest', 'chestOpen', 'chestCave', 'chestOpenCave', 'herbspot', 'herbspotDone', 'bed', 'table', 'shelf', 'rug', 'anvil', 'boardIn', 'orevein', 'oreveinDone', 'rubble', 'spring'].map(n => `./assets/objects/${n}.png`),
+  ...['2', '3', '4'].map(n => `./assets/counters/counter-${n}x1.png`)];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
